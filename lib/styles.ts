@@ -87,3 +87,9 @@ export const kpiStyles = {
         orange: "h-4 w-4 text-orange-600 dark:text-orange-400"
     }
 }
+
+export function roleTabStyle(active: boolean) {
+    return active
+        ? 'bg-ink px-4 py-2.5 text-center text-white dark:bg-acid dark:text-acid-ink'
+        : 'px-4 py-2.5 text-center text-muted hover:text-ink dark:hover:text-white'
+}

@@ -2,37 +2,46 @@ import { getToken } from 'next-auth/jwt'
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { destinationForRole } from '@/lib/domain'
-import { FixedWindowRateLimiter } from '@/lib/rate-limit'
+import { FixedWindowRateLimiter, clientIdentifier } from '@/lib/rate-limit'
 
-const stringerPaths = ['/dashboard', '/stock', '/stats', '/settings']
+const stringerPaths = ['/dashboard', '/clients', '/demandes', '/stock', '/stats', '/settings']
+const WINDOW_MS = 15 * 60 * 1_000
 const globalForRateLimit = globalThis as unknown as {
-    cordageAuthRateLimiter?: FixedWindowRateLimiter
+    cordageRateLimiters?: { perAccount: FixedWindowRateLimiter; perAddress: FixedWindowRateLimiter }
 }
-const authRateLimiter = globalForRateLimit.cordageAuthRateLimiter
-    ?? new FixedWindowRateLimiter(10, 15 * 60 * 1_000)
-globalForRateLimit.cordageAuthRateLimiter = authRateLimiter
+// Par compte : bloque l'essai de mots de passe sur un compte. Par adresse, plus large :
+// un club ou un réseau mobile partage souvent la même adresse entre de nombreux clients.
+const rateLimiters = globalForRateLimit.cordageRateLimiters ?? {
+    perAccount: new FixedWindowRateLimiter(10, WINDOW_MS),
+    perAddress: new FixedWindowRateLimiter(50, WINDOW_MS),
+}
+globalForRateLimit.cordageRateLimiters = rateLimiters
 
-function clientIdentifier(request: NextRequest): string {
-    const forwardedFor = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-    return forwardedFor || request.headers.get('x-real-ip') || 'unknown-client'
+async function loginIdentifier(request: NextRequest): Promise<string> {
+    const form = await request.clone().formData().catch(() => null)
+    const value = form?.get('username')
+    return typeof value === 'string' ? value.trim().toLowerCase().slice(0, 254) : ''
 }
 
 export async function proxy(request: NextRequest) {
     const pathname = request.nextUrl.pathname
-    const requestedRole = request.nextUrl.searchParams.get('role')
-    const isAuthenticationAttempt = request.method === 'POST'
-        && (pathname === '/api/auth/register' || pathname === '/api/auth/callback/credentials')
+    const isRegistration = request.method === 'POST' && pathname === '/api/auth/register'
+    const isLogin = request.method === 'POST' && pathname === '/api/auth/callback/credentials'
 
-    if (isAuthenticationAttempt) {
-        const result = authRateLimiter.check(clientIdentifier(request))
-        if (!result.allowed) {
+    if (isRegistration || isLogin) {
+        const address = clientIdentifier(request.headers)
+        const accountKey = isLogin ? `login:${address}:${await loginIdentifier(request)}` : `register:${address}`
+        const results = [rateLimiters.perAccount.check(accountKey), rateLimiters.perAddress.check(address)]
+        const blocked = results.find((result) => !result.allowed)
+        if (blocked) {
+            // `url` porte l'erreur sous la forme que signIn() de NextAuth sait lire.
             return NextResponse.json(
-                { error: 'Trop de tentatives. Réessayez dans quelques minutes.' },
+                { error: 'Trop de tentatives. Réessayez dans quelques minutes.', url: new URL('/login?error=RATE_LIMITED', request.url).toString() },
                 {
                     status: 429,
                     headers: {
                         'Cache-Control': 'no-store',
-                        'Retry-After': String(result.retryAfterSeconds),
+                        'Retry-After': String(blocked.retryAfterSeconds),
                     },
                 },
             )
@@ -46,40 +55,25 @@ export async function proxy(request: NextRequest) {
 
     const isStringerPath = stringerPaths.some((path) => pathname === path || pathname.startsWith(`${path}/`))
     const isPlayerPath = pathname === '/player' || pathname.startsWith('/player/')
-    const isProtectedPath = isStringerPath
+    const isAuthPage = pathname === '/login' || pathname === '/register'
+    const role = token?.role
+    const hasKnownRole = role === 'stringer' || role === 'player'
 
-    if (pathname === '/login' && requestedRole && requestedRole !== 'stringer') {
-        return NextResponse.redirect(new URL('/login?role=stringer', request.url))
+    if (!token && (isStringerPath || isPlayerPath)) {
+        return NextResponse.redirect(new URL(`/login?role=${isPlayerPath ? 'player' : 'stringer'}`, request.url))
     }
 
-    if (pathname === '/register' && requestedRole) {
-        return NextResponse.redirect(new URL('/register', request.url))
-    }
-
-    if (isPlayerPath) {
-        return NextResponse.redirect(new URL('/login?role=stringer', request.url))
-    }
-
-    if (!token && isProtectedPath) {
-        return NextResponse.redirect(new URL('/login?role=stringer', request.url))
-    }
-
-    if (token && token.role !== 'stringer' && (pathname === '/login' || pathname === '/register')) {
+    // Compte supprimé depuis un autre appareil ou rôle inconnu : on efface ce jeton.
+    const isOrphanedSession = pathname === '/login' && request.nextUrl.searchParams.has('expired')
+    if (token && isAuthPage && (isOrphanedSession || !hasKnownRole)) {
         const response = NextResponse.next()
         response.cookies.delete('next-auth.session-token')
         response.cookies.delete('__Secure-next-auth.session-token')
         return response
     }
 
-    if (token && (pathname === '/login' || pathname === '/register')) {
-        const destination = destinationForRole(token.role)
-        if (destination === '/dashboard') {
-            return NextResponse.redirect(new URL(destination, request.url))
-        }
-    }
-
-    if (token && token.role !== 'stringer' && isStringerPath) {
-        return NextResponse.redirect(new URL('/login?role=stringer', request.url))
+    if (token && (isAuthPage || (isStringerPath && role !== 'stringer') || (isPlayerPath && role !== 'player'))) {
+        return NextResponse.redirect(new URL(destinationForRole(role), request.url))
     }
 
     return NextResponse.next()
@@ -88,6 +82,8 @@ export async function proxy(request: NextRequest) {
 export const config = {
     matcher: [
         '/dashboard/:path*',
+        '/clients/:path*',
+        '/demandes/:path*',
         '/stock/:path*',
         '/stats/:path*',
         '/settings/:path*',

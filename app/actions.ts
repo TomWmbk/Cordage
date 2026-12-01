@@ -3,15 +3,11 @@
 import { db as prisma } from '@/lib/db'
 import { revalidatePath } from 'next/cache'
 import { requireRole } from '@/lib/auth'
-import { balanceAdjustmentForPaidToggle, calculateJobPrice, canToggleJobStatus, isJobStatusField, parseJobInput } from '@/lib/domain'
-
-// Helper function to normalize strings (remove accents and lowercase)
-function normalizeString(str: string): string {
-    return str
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '') // Remove accents
-        .toLowerCase()
-}
+import { ActionError, runAction } from '@/lib/action-result'
+import { sendMail } from '@/lib/mailer'
+import { racketReadyEmail } from '@/lib/notifications'
+import { pricedJob, type Transaction } from '@/lib/jobs'
+import { canToggleJobStatus, customerDisplayName, customerMatchesSearch, isJobStatusField, matchingCustomers, parseJobInput } from '@/lib/domain'
 
 export async function getCustomers(query: string) {
     const normalizedInput = query.trim().slice(0, 80)
@@ -19,218 +15,205 @@ export async function getCustomers(query: string) {
 
     const { id: userId } = await requireRole('stringer')
 
-    // Fetch user's customers only
     const allCustomers = await prisma.customer.findMany({
         where: { userId },
-        take: 1_000,
         orderBy: { firstName: 'asc' },
         select: {
             id: true,
             firstName: true,
+            lastName: true,
+            phone: true,
             sport: true,
             defaultTension: true,
         },
     })
 
-    // Filter client-side with normalized comparison
-    const normalizedQuery = normalizeString(normalizedInput)
-    const filteredCustomers = allCustomers
-        .filter(c => normalizeString(c.firstName).includes(normalizedQuery))
+    return allCustomers
+        .filter((customer) => customerMatchesSearch(customer, normalizedInput))
         .slice(0, 5)
-
-    return filteredCustomers
 }
 
-type Transaction = Parameters<Parameters<typeof prisma.$transaction>[0]>[0]
 type JobInput = Extract<ReturnType<typeof parseJobInput>, { ok: true }>['data']
 
-async function pricedJob(transaction: Transaction, userId: number, laborPrice: number, input: JobInput) {
-    const { stringSource, stringId, playerStringName, discount } = input
-    const selectedString = stringSource === 'player' || stringId === null
-        ? null
-        : await transaction.stringReference.findFirst({
-            where: { id: stringId, userId, isInStock: true },
-            select: { brand: true, model: true, gauge: true, price: true, reelCost: true, jobsPerReel: true },
-        })
+async function resolveCustomer(transaction: Transaction, userId: number, input: JobInput, standardPrice: number) {
+    const { customerId, firstName, lastName, sport, tension } = input
+    const defaults = { sport, defaultTension: tension, defaultPrice: standardPrice }
 
-    if (stringSource === 'shop' && !selectedString) throw new Error('Cordage indisponible')
-
-    const stringName = stringSource === 'player'
-        ? playerStringName || 'Bobine du joueur'
-        : selectedString
-            ? [selectedString.brand, selectedString.model, selectedString.gauge].filter(Boolean).join(' ')
-            : null
-    const pricing = { laborPrice, stringPrice: selectedString?.price ?? null, stringSource }
-
-    return {
-        stringName,
-        materialCost: stringSource === 'player' ? 0 : selectedString?.reelCost != null && selectedString.jobsPerReel ? selectedString.reelCost / selectedString.jobsPerReel : null,
-        stringReferenceId: stringSource === 'shop' ? stringId : null,
-        standardPrice: calculateJobPrice({ ...pricing, discount: 0 }),
-        price: calculateJobPrice({ ...pricing, discount }),
+    if (customerId !== null) {
+        const customer = await transaction.customer.findFirst({ where: { id: customerId, userId }, select: { id: true } })
+        if (!customer) throw new ActionError('Client introuvable')
+        return transaction.customer.update({ where: { id: customer.id }, data: defaults })
     }
+
+    const candidates = await transaction.customer.findMany({
+        where: { userId },
+        select: { id: true, firstName: true, lastName: true },
+    })
+    const matches = matchingCustomers(candidates, firstName, lastName)
+
+    if (matches.length > 1) {
+        throw new ActionError(`Plusieurs clients s’appellent ${customerDisplayName({ firstName, lastName })} : choisissez le bon dans la liste ou précisez le nom`)
+    }
+
+    if (matches.length === 0) return transaction.customer.create({ data: { userId, firstName, lastName, ...defaults } })
+
+    const [match] = matches
+    return transaction.customer.update({
+        where: { id: match.id },
+        data: { ...defaults, ...(lastName && !match.lastName ? { lastName } : {}) },
+    })
 }
 
-async function upsertCustomer(transaction: Transaction, userId: number, input: JobInput, standardPrice: number) {
-    const { firstName, sport, tension } = input
-    const allCustomers = await transaction.customer.findMany({
-        where: { userId },
-        take: 1_000,
-    })
-    const customer = allCustomers.find((candidate) =>
-        normalizeString(candidate.firstName) === normalizeString(firstName)
-    )
-    const data = { sport, defaultTension: tension, defaultPrice: standardPrice }
-
-    return customer
-        ? transaction.customer.update({ where: { id: customer.id }, data })
-        : transaction.customer.create({ data: { userId, firstName, ...data } })
+function revalidateJobs() {
+    revalidatePath('/dashboard')
+    revalidatePath('/stats')
+    revalidatePath('/clients', 'layout')
 }
 
 export async function createJob(formData: FormData) {
     const { id: userId, laborPrice } = await requireRole('stringer')
-    const parsed = parseJobInput(formData)
-    if (!parsed.ok) throw new Error(parsed.error)
-    const { tension, racketBrand, racketModel, stringSource, cost } = parsed.data
 
-    await prisma.$transaction(async (transaction) => {
-        const { stringName, standardPrice, price, materialCost, stringReferenceId } = await pricedJob(transaction, userId, laborPrice, parsed.data)
-        const customer = await upsertCustomer(transaction, userId, parsed.data, standardPrice)
+    return runAction(async () => {
+        const parsed = parseJobInput(formData)
+        if (!parsed.ok) throw new ActionError(parsed.error)
+        const { tension, racketBrand, racketModel, stringSource, cost } = parsed.data
 
-        await transaction.racketJob.create({
-            data: {
-                userId,
-                customerId: customer.id,
-                tension,
-                racketBrand,
-                racketModel,
-                materialCost,
-                stringReferenceId,
-                price,
-                cost,
-                stringName,
-                stringSource,
-            },
+        await prisma.$transaction(async (transaction) => {
+            const { stringName, standardPrice, price, materialCost, stringReferenceId } = await pricedJob(transaction, userId, laborPrice, parsed.data)
+            const customer = await resolveCustomer(transaction, userId, parsed.data, standardPrice)
+
+            await transaction.racketJob.create({
+                data: {
+                    userId,
+                    customerId: customer.id,
+                    tension,
+                    racketBrand,
+                    racketModel,
+                    materialCost,
+                    stringReferenceId,
+                    price,
+                    cost,
+                    stringName,
+                    stringSource,
+                },
+            })
         })
 
-        await transaction.customer.update({
-            where: { id: customer.id },
-            data: { balance: { increment: price } },
-        })
+        revalidateJobs()
     })
-
-    revalidatePath('/')
-    revalidatePath('/stats')
 }
 
 export async function updateJob(jobId: number, formData: FormData) {
     const { id: userId, laborPrice } = await requireRole('stringer')
-    if (!Number.isSafeInteger(jobId) || jobId <= 0) throw new Error('Cordage invalide')
-    const parsed = parseJobInput(formData)
-    if (!parsed.ok) throw new Error(parsed.error)
-    const { tension, racketBrand, racketModel, stringSource } = parsed.data
 
-    await prisma.$transaction(async (transaction) => {
-        const job = await transaction.racketJob.findFirst({ where: { id: jobId, userId } })
-        if (!job) throw new Error('Cordage introuvable')
+    return runAction(async () => {
+        if (!Number.isSafeInteger(jobId) || jobId <= 0) throw new ActionError('Cordage invalide')
+        const parsed = parseJobInput(formData)
+        if (!parsed.ok) throw new ActionError(parsed.error)
+        const { tension, racketBrand, racketModel, stringSource } = parsed.data
 
-        const { stringName, standardPrice, price, materialCost, stringReferenceId } = await pricedJob(transaction, userId, laborPrice, parsed.data)
-        const customer = await upsertCustomer(transaction, userId, parsed.data, standardPrice)
+        await prisma.$transaction(async (transaction) => {
+            const job = await transaction.racketJob.findFirst({ where: { id: jobId, userId } })
+            if (!job) throw new ActionError('Cordage introuvable')
 
-        // Le solde client ne contient que les poses non payées
-        if (!job.isPaid) {
-            await transaction.customer.update({
-                where: { id: job.customerId },
-                data: { balance: { decrement: job.price } },
+            const { stringName, standardPrice, price, materialCost, stringReferenceId } = await pricedJob(transaction, userId, laborPrice, parsed.data, job.stringReferenceId)
+            const customer = await resolveCustomer(transaction, userId, parsed.data, standardPrice)
+
+            await transaction.racketJob.update({
+                where: { id: job.id },
+                data: {
+                    customerId: customer.id,
+                    tension,
+                    racketBrand,
+                    racketModel,
+                    materialCost: job.stringReferenceId === stringReferenceId && job.stringSource === stringSource ? job.materialCost : materialCost,
+                    stringReferenceId,
+                    price,
+                    stringName,
+                    stringSource,
+                },
             })
-            await transaction.customer.update({
-                where: { id: customer.id },
-                data: { balance: { increment: price } },
-            })
-        }
-
-        await transaction.racketJob.update({
-            where: { id: job.id },
-            data: {
-                customerId: customer.id,
-                tension,
-                racketBrand,
-                racketModel,
-                materialCost: job.stringReferenceId === stringReferenceId && job.stringSource === stringSource ? job.materialCost : materialCost,
-                stringReferenceId,
-                price,
-                stringName,
-                stringSource,
-            },
         })
-    })
 
-    revalidatePath('/')
-    revalidatePath('/stats')
+        revalidateJobs()
+    })
+}
+
+type ReadyNotification = 'sent' | 'failed' | 'none'
+
+async function notifyRacketReady(
+    userId: number,
+    job: { id: number; racketBrand: string; racketModel: string | null; stringName: string | null; tension: string; price: number; isPaid: boolean },
+    customer: { firstName: string; email: string | null },
+    stringer: { username: string; email: string | null },
+): Promise<ReadyNotification> {
+    if (!customer.email) return 'none'
+
+    // Réserve l'envoi avant d'écrire : deux clics rapprochés n'envoient qu'un seul e-mail.
+    const claimed = await prisma.racketJob.updateMany({
+        where: { id: job.id, userId, readyNotifiedAt: null },
+        data: { readyNotifiedAt: new Date() },
+    })
+    if (claimed.count === 0) return 'none'
+
+    const { subject, text } = racketReadyEmail({ ...job, customerFirstName: customer.firstName, atelierName: stringer.username, canReply: Boolean(stringer.email) })
+    const sent = await sendMail({ to: customer.email, subject, text, senderName: stringer.username, replyTo: stringer.email })
+    if (!sent) await prisma.racketJob.updateMany({ where: { id: job.id, userId }, data: { readyNotifiedAt: null } })
+    return sent ? 'sent' : 'failed'
 }
 
 export async function toggleJobStatus(jobId: number, field: unknown) {
-    const { id: userId } = await requireRole('stringer')
-    if (!Number.isSafeInteger(jobId) || jobId <= 0) throw new Error('Cordage invalide')
-    if (!isJobStatusField(field)) throw new Error('Statut invalide')
+    const stringer = await requireRole('stringer')
+    const userId = stringer.id
 
-    await prisma.$transaction(async (transaction) => {
-        const job = await transaction.racketJob.findFirst({ where: { id: jobId, userId } })
-        if (!job) throw new Error('Cordage introuvable')
+    return runAction(async () => {
+        if (!Number.isSafeInteger(jobId) || jobId <= 0) throw new ActionError('Cordage invalide')
+        if (!isJobStatusField(field)) throw new ActionError('Statut invalide')
+
+        const job = await prisma.racketJob.findFirst({
+            where: { id: jobId, userId },
+            include: { customer: { select: { firstName: true, email: true, player: { select: { email: true } } } } },
+        })
+        if (!job) throw new ActionError('Cordage introuvable')
         if (!canToggleJobStatus(job, field)) {
-            if (field === 'isReturned') throw new Error('La raquette doit être faite avant d’être rendue')
-            throw new Error('La raquette doit être marquée non rendue avant d’annuler sa réalisation')
+            if (field === 'isReturned') throw new ActionError('La raquette doit être faite avant d’être rendue')
+            throw new ActionError('La raquette doit être marquée non rendue avant d’annuler sa réalisation')
         }
 
-        await transaction.racketJob.update({
+        await prisma.racketJob.update({
             where: { id: job.id },
             data: { [field]: !job[field] },
         })
 
-        if (field === 'isPaid') {
-            await transaction.customer.update({
-                where: { id: job.customerId },
-                data: {
-                    balance: { increment: balanceAdjustmentForPaidToggle(job.price, job.isPaid) },
-                },
-            })
-        }
-    })
+        const notification = field === 'isDone' && !job.isDone
+            ? await notifyRacketReady(userId, job, { firstName: job.customer.firstName, email: job.customer.email ?? job.customer.player?.email ?? null }, stringer)
+            : 'none'
 
-    revalidatePath('/')
-    revalidatePath('/stats')
+        revalidateJobs()
+        return { notification }
+    })
 }
 
 export async function deleteJob(jobId: number) {
     const { id: userId } = await requireRole('stringer')
-    if (!Number.isSafeInteger(jobId) || jobId <= 0) throw new Error('Cordage invalide')
 
-    await prisma.$transaction(async (transaction) => {
-        const job = await transaction.racketJob.findFirst({ where: { id: jobId, userId } })
-        if (!job) throw new Error('Cordage introuvable')
+    return runAction(async () => {
+        if (!Number.isSafeInteger(jobId) || jobId <= 0) throw new ActionError('Cordage invalide')
 
-        if (!job.isPaid) {
-            await transaction.customer.update({
-                where: { id: job.customerId },
-                data: { balance: { decrement: job.price } },
-            })
-        }
+        const { count } = await prisma.racketJob.deleteMany({ where: { id: jobId, userId } })
+        if (count === 0) throw new ActionError('Cordage introuvable')
 
-        await transaction.racketJob.delete({ where: { id: job.id } })
+        revalidateJobs()
     })
-
-    revalidatePath('/')
-    revalidatePath('/stats')
 }
 
 export async function exportData() {
     const { id: userId } = await requireRole('stringer')
 
-    const customers = await prisma.customer.findMany({
+    return prisma.customer.findMany({
         where: { userId },
         include: {
             jobs: true
         }
     })
-    return customers
 }

@@ -7,6 +7,7 @@ import { Button } from '@/components/button'
 import { Input } from '@/components/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/card'
 import { Search, X, Crosshair, Plus, PackageCheck, UserRound, Pencil, Save } from 'lucide-react'
+import { customerDisplayName } from '@/lib/domain'
 
 
 type StringReference = {
@@ -20,13 +21,17 @@ type StringReference = {
 type CustomerSuggestion = {
     id: number
     firstName: string
+    lastName: string | null
+    phone: string | null
     sport: string
     defaultTension: string | null
 }
 
 export type EditableJob = {
     id: number
+    customerId: number
     firstName: string
+    lastName: string | null
     sport: string
     racketBrand: string
     racketModel: string | null
@@ -50,6 +55,9 @@ export function NewJobForm({
 }) {
     const router = useRouter()
     const [firstName, setFirstName] = useState(editingJob?.firstName ?? '')
+    const [lastName, setLastName] = useState(editingJob?.lastName ?? '')
+    // Renseigné seulement quand le client est choisi dans la liste : toute saisie du nom l'efface.
+    const [customerId, setCustomerId] = useState(editingJob?.customerId.toString() ?? '')
     const [suggestions, setSuggestions] = useState<CustomerSuggestion[]>([])
     const [showSuggestions, setShowSuggestions] = useState(false)
     const [error, setError] = useState('')
@@ -78,7 +86,7 @@ export function NewJobForm({
     const parsedCredit = Number(creditAmount)
     const appliedCredit = showCredit && Number.isFinite(parsedCredit) ? Math.max(0, parsedCredit) : 0
     const finalPrice = Math.max(0, Math.round((standardPrice - appliedCredit) * 100) / 100)
-    const isDirty = Boolean(firstName || sport || racketBrand || racketModel || tension || selectedStringId || stringSource !== 'shop' || showCredit)
+    const isDirty = Boolean(firstName || lastName || sport || racketBrand || racketModel || tension || selectedStringId || stringSource !== 'shop' || showCredit)
 
     useEffect(() => {
         if (editingJob) cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -114,6 +122,8 @@ export function NewJobForm({
 
     const selectCustomer = (customer: CustomerSuggestion) => {
         setFirstName(customer.firstName)
+        setLastName(customer.lastName ?? '')
+        setCustomerId(customer.id.toString())
         setSport(customer.sport)
         setTension(customer.defaultTension || '')
         setShowSuggestions(false)
@@ -127,6 +137,8 @@ export function NewJobForm({
     const resetForm = () => {
         formRef.current?.reset()
         setFirstName('')
+        setLastName('')
+        setCustomerId('')
         setSport('')
         setRacketBrand('')
         setRacketModel('')
@@ -148,15 +160,17 @@ export function NewJobForm({
         setSubmitting(true)
 
         try {
-            if (editingJob) {
-                await updateJob(editingJob.id, formData)
-                router.replace('/dashboard', { scroll: false })
-            } else {
-                await createJob(formData)
-                resetForm()
+            const result = editingJob
+                ? await updateJob(editingJob.id, formData)
+                : await createJob(formData)
+            if (!result.ok) {
+                setError(result.error)
+                return
             }
-        } catch (submissionError) {
-            setError(submissionError instanceof Error ? submissionError.message : 'Impossible d’enregistrer ce cordage')
+            if (editingJob) router.replace('/dashboard', { scroll: false })
+            else resetForm()
+        } catch {
+            setError('Impossible d’enregistrer ce cordage. Réessayez.')
         } finally {
             setSubmitting(false)
         }
@@ -171,7 +185,7 @@ export function NewJobForm({
                     ) : (
                         <span className="flex items-center gap-2"><Crosshair className="h-5 w-5 text-acid" /> Nouvelle pose</span>
                     )}
-                    <span className="hidden text-xs font-semibold tracking-[.16em] text-stone-400 sm:inline">{editingJob ? editingJob.firstName : 'Entrée atelier'}</span>
+                    <span className="hidden text-xs font-semibold tracking-[.16em] text-stone-400 sm:inline">{editingJob ? customerDisplayName(editingJob) : 'Entrée atelier'}</span>
                 </CardTitle>
             </CardHeader>
             <CardContent className="p-5 sm:p-6">
@@ -222,7 +236,8 @@ export function NewJobForm({
 
                     {/* Name Input with Autocomplete */}
                     <div className="md:col-span-3 relative" ref={wrapperRef}>
-                        <label htmlFor="job-first-name" className="mb-2 block text-xs font-bold uppercase tracking-wide text-muted">Client</label>
+                        <input type="hidden" name="customerId" value={customerId} />
+                        <label htmlFor="job-first-name" className="mb-2 block text-xs font-bold uppercase tracking-wide text-muted">Prénom</label>
                         <div className="relative">
                             <Input
                                 name="firstName"
@@ -231,6 +246,7 @@ export function NewJobForm({
                                 value={firstName}
                                 onChange={(e) => {
                                     setFirstName(e.target.value)
+                                    setCustomerId('')
                                     setShowSuggestions(true)
                                 }}
                                 autoComplete="off"
@@ -251,16 +267,32 @@ export function NewJobForm({
                                         className="block w-full cursor-pointer px-4 py-2 text-left text-sm text-ink hover:bg-acid/20 dark:text-white"
                                         onClick={() => selectCustomer(c)}
                                     >
-                                        <span className="font-medium">{c.firstName}</span>
-                                        <span className="ml-2 text-xs text-muted">({c.sport})</span>
+                                        <span className="font-medium">{customerDisplayName(c)}</span>
+                                        <span className="ml-2 text-xs text-muted">({[c.sport, c.phone].filter(Boolean).join(' · ')})</span>
                                     </button>
                                 ))}
                             </div>
                         )}
                     </div>
 
+                    <div className="md:col-span-2">
+                        <label htmlFor="job-last-name" className="mb-2 block text-xs font-bold uppercase tracking-wide text-muted">Nom</label>
+                        <Input
+                            id="job-last-name"
+                            name="lastName"
+                            maxLength={80}
+                            value={lastName}
+                            onChange={(e) => {
+                                setLastName(e.target.value)
+                                setCustomerId('')
+                            }}
+                            autoComplete="off"
+                            placeholder="Facultatif"
+                        />
+                    </div>
+
                     {/* Sport */}
-                    <div className="md:col-span-3">
+                    <div className="md:col-span-2">
                         <label htmlFor="job-sport" className="mb-2 block text-xs font-bold uppercase tracking-wide text-muted">Sport</label>
                         <select
                             name="sport"
@@ -278,10 +310,10 @@ export function NewJobForm({
                     </div>
 
                     {/* Racket brand */}
-                    <div className="md:col-span-3">
+                    <div className="md:col-span-2">
                         <label htmlFor="job-racket-brand" className="mb-2 block text-xs font-bold uppercase tracking-wide text-muted">Marque de la raquette</label>
                         <select name="racketBrand" id="job-racket-brand" value={racketBrand} onChange={e => setRacketBrand(e.target.value)} required className="h-11 w-full border border-line bg-surface-strong px-3 text-sm">
-                            <option value="">Choisir une marque…</option>
+                            <option value="">Choisir…</option>
                             {racketBrand && !brands.includes(racketBrand) && <option value={racketBrand}>{racketBrand}</option>}
                             {brands.map(brand => <option key={brand} value={brand}>{brand}</option>)}
                         </select>

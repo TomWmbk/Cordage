@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
-    balanceAdjustmentForPaidToggle,
     calculateJobPrice,
     canToggleJobStatus,
     destinationForRole,
     getJobStatusWhere,
     isJobStatusField,
+    loginLookups,
     parseJobInput,
     parsePricingSettingsInput,
     parseProfileSettingsInput,
@@ -33,15 +33,14 @@ test('registration rejects roles outside the public role allowlist', () => {
     assert.deepEqual(result, { ok: false, error: 'Rôle invalide' })
 })
 
-test('player registration stays disabled while the player product is hidden', () => {
-    const result = parseRegistrationInput({
-        username: 'alice',
-        email: 'alice@example.com',
-        password: 'mot-de-passe-solide',
-        role: 'player',
-    })
+test('a client account needs a first name so the stringer can recognise them', () => {
+    const base = { username: 'alice', email: 'alice@example.com', password: 'mot-de-passe-solide', role: 'player' }
 
-    assert.deepEqual(result, { ok: false, error: 'Rôle invalide' })
+    assert.deepEqual(parseRegistrationInput(base), { ok: false, error: 'Prénom invalide' })
+    assert.deepEqual(parseRegistrationInput({ ...base, firstName: ' Alice ', lastName: '' }), {
+        ok: true,
+        data: { username: 'alice', email: 'alice@example.com', password: 'mot-de-passe-solide', role: 'player', firstName: 'Alice', lastName: null },
+    })
 })
 
 test('registration trims and normalizes a valid username', () => {
@@ -59,6 +58,8 @@ test('registration trims and normalizes a valid username', () => {
             email: 'alice@example.com',
             password: 'mot-de-passe-solide',
             role: 'stringer',
+            firstName: null,
+            lastName: null,
         },
     })
 })
@@ -93,9 +94,9 @@ test('profile settings normalize username and email', () => {
 })
 
 test('authenticated role alone determines its destination', () => {
-    assert.equal(destinationForRole('player'), '/login?role=stringer')
+    assert.equal(destinationForRole('player'), '/player')
     assert.equal(destinationForRole('stringer'), '/dashboard')
-    assert.equal(destinationForRole('unexpected'), '/login?role=stringer')
+    assert.equal(destinationForRole('unexpected'), '/login')
 })
 
 test('job input rejects negative prices and unsupported sports', () => {
@@ -164,7 +165,9 @@ test('job input returns bounded numeric values for a valid form', () => {
     assert.deepEqual(result, {
         ok: true,
         data: {
+            customerId: null,
             firstName: 'Alice',
+            lastName: null,
             sport: 'Badminton',
             racketBrand: 'Yonex',
             racketModel: null,
@@ -255,11 +258,6 @@ test('string reference input requires a positive finite price', () => {
     assert.deepEqual(result, { ok: false, error: 'Prix invalide' })
 })
 
-test('paid status transitions adjust the balance in opposite directions', () => {
-    assert.equal(balanceAdjustmentForPaidToggle(25, false), -25)
-    assert.equal(balanceAdjustmentForPaidToggle(25, true), 25)
-})
-
 test('a racket cannot be returned before the stringing is done', () => {
     assert.equal(canToggleJobStatus({ isDone: false, isReturned: false }, 'isReturned'), false)
     assert.equal(canToggleJobStatus({ isDone: true, isReturned: false }, 'isReturned'), true)
@@ -277,4 +275,10 @@ test('job status fields are runtime allowlisted at the server boundary', () => {
     assert.equal(isJobStatusField('isReturned'), true)
     assert.equal(isJobStatusField('userId'), false)
     assert.equal(isJobStatusField(undefined), false)
+})
+
+test('login accepts a username or an e-mail, the e-mail being tried first when it contains @', () => {
+    assert.deepEqual(loginLookups('  Alice '), [{ username: 'alice' }])
+    assert.deepEqual(loginLookups(' Alice@Example.COM '), [{ email: 'alice@example.com' }, { username: 'alice@example.com' }])
+    assert.deepEqual(loginLookups('alice@example.com', 'player'), [{ email: 'alice@example.com', role: 'player' }, { username: 'alice@example.com', role: 'player' }])
 })

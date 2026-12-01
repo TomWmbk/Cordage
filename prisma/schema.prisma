@@ -15,24 +15,36 @@ datasource db {
 model Customer {
   id             Int         @id @default(autoincrement())
   userId         Int
-  user           User        @relation(fields: [userId], references: [id])
+  user           User        @relation("StringerCustomers", fields: [userId], references: [id])
+  // Compte client lié à cette fiche, une fiche par cordeur et par client
+  playerId       Int?
+  player         User?       @relation("PlayerCustomers", fields: [playerId], references: [id], onDelete: SetNull)
   firstName      String
+  lastName       String?
+  phone          String?
+  email          String?
   sport          String      // "Tennis", "Badminton", "Squash"
   defaultTension String?     // e.g. "24" or "24/23"
   defaultPrice   Float?
-  balance        Float       @default(0.0)
   createdAt      DateTime    @default(now())
   
   jobs           RacketJob[]
+  linkRequests   LinkRequest[]
+  stringingRequests StringingRequest[]
 
+  @@unique([userId, playerId])
   @@index([firstName])
   @@index([userId])
 }
 
 model User {
   id        Int      @id @default(autoincrement())
-  username  String   @unique
-  email     String?  @unique
+  username  String
+  referenceCode String? // 4 chiffres : la référence publique est username#code
+  firstName String?
+  lastName  String?
+  phone     String?
+  email     String?
   password  String   // Hashed password
   role      String   @default("stringer") // "stringer" or "player"
   laborPrice Float   @default(10)
@@ -40,10 +52,18 @@ model User {
   createdAt DateTime @default(now())
   
   // Multi-tenant relations
-  customers  Customer[]
+  customers  Customer[] @relation("StringerCustomers")
+  playerCustomers Customer[] @relation("PlayerCustomers")
   racketJobs RacketJob[]
   stringReferences StringReference[]
-  passkeys Passkey[]
+  stringerLinkRequests LinkRequest[] @relation("StringerLinkRequests")
+  playerLinkRequests LinkRequest[] @relation("PlayerLinkRequests")
+  stringingRequests StringingRequest[]
+
+  // Une même personne peut avoir un compte cordeur et un compte client
+  // avec le même identifiant : l'onglet de connexion choisit le compte.
+  @@unique([username, role])
+  @@unique([email, role])
 }
 
 model RacketJob {
@@ -65,6 +85,7 @@ model RacketJob {
   isDone         Boolean   @default(false)
   isPaid         Boolean   @default(false)
   isReturned     Boolean   @default(false)
+  readyNotifiedAt DateTime?
   
   cost       Float   @default(0) // Cost of the string/materials
   stringName String? // Name of the string used (snapshot)
@@ -102,13 +123,40 @@ model RacketBrand {
   @@unique([userId, key])
 }
 
-model Passkey {
-  id          String @id
-  userId      Int
-  publicKey   Bytes
-  counter     BigInt
-  deviceType  String
-  backedUp    Boolean
+// Demande de liaison en attente entre un cordeur et un compte client, supprimée une fois
+// acceptée ou refusée. Le cordeur qui invite désigne la fiche à lier (customerId).
+model LinkRequest {
+  id          Int       @id @default(autoincrement())
+  stringerId  Int
+  stringer    User      @relation("StringerLinkRequests", fields: [stringerId], references: [id], onDelete: Cascade)
+  playerId    Int
+  player      User      @relation("PlayerLinkRequests", fields: [playerId], references: [id], onDelete: Cascade)
+  customerId  Int?
+  customer    Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  initiatedBy String    // "player" | "stringer"
+  createdAt   DateTime  @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([stringerId, playerId])
+}
+
+model StringingRequest {
+  id                Int       @id @default(autoincrement())
+  stringerId        Int
+  stringer          User      @relation(fields: [stringerId], references: [id], onDelete: Cascade)
+  customerId        Int
+  customer          Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  sport             String
+  racketBrand       String
+  racketModel       String?
+  tension           String
+  stringSource      String    // "shop" | "player"
+  stringReferenceId Int?
+  playerStringName  String?
+  message           String?
+  status            String    @default("pending") // pending | accepted | declined | cancelled
+  jobId             Int?
+  createdAt         DateTime  @default(now())
+
+  @@index([stringerId, status])
+  @@index([customerId])
 }

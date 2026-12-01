@@ -1,5 +1,5 @@
 export const USER_ROLES = ['stringer', 'player'] as const
-export const PUBLIC_USER_ROLES = ['stringer'] as const
+export const PUBLIC_USER_ROLES = ['stringer', 'player'] as const
 export const SPORTS = ['Tennis', 'Badminton', 'Squash'] as const
 export const RACKET_BRANDS = ['Babolat', 'Wilson', 'Head', 'Yonex', 'Tecnifibre', 'Dunlop', 'Prince', 'Artengo', 'Victor', 'Li-Ning', 'Carlton'] as const
 export const STRING_TYPES = ['Monofilament', 'Multifilament', 'Boyau', 'Hybride', 'Synthétique'] as const
@@ -31,7 +31,7 @@ function finiteNumber(value: FormDataEntryValue | null): number | null {
 function parseTension(value: FormDataEntryValue | null): string | null {
     if (typeof value !== 'string' || value.trim() === '') return null
 
-    const normalized = value.trim().replace(',', '.')
+    const normalized = value.trim().replaceAll(',', '.')
 
     if (!/^\d{1,2}(\.\d+)?(\/\d{1,2}(\.\d+)?)?$/.test(normalized)) {
         return null
@@ -43,19 +43,80 @@ function parseTension(value: FormDataEntryValue | null): string | null {
         return null
     }
 
-    if (tensions.length === 2 && tensions[0] > tensions[1]) {
-        return null
-    }
-
     return normalized
 }
+export function normalizeName(value: string): string {
+    return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
+}
+
+export function customerDisplayName(customer: { firstName: string; lastName?: string | null }): string {
+    return [customer.firstName, customer.lastName].filter(Boolean).join(' ')
+}
+
+export function customerMatchesSearch(customer: { firstName: string; lastName?: string | null }, search: string): boolean {
+    return normalizeName(customerDisplayName(customer)).includes(normalizeName(search))
+}
+
+// Sans nom de famille saisi, tous les homonymes de prénom correspondent : l'appelant
+// doit alors refuser l'ambiguïté plutôt que fusionner deux clients. Un nom saisi sans
+// fiche exacte retombe sur les fiches sans nom (créées avant que le nom existe).
+export function matchingCustomers<T extends { firstName: string; lastName: string | null }>(
+    customers: T[],
+    firstName: string,
+    lastName: string | null,
+): T[] {
+    const first = normalizeName(firstName)
+    const sameFirstName = customers.filter((customer) => normalizeName(customer.firstName) === first)
+    if (!lastName) return sameFirstName
+
+    const last = normalizeName(lastName)
+    const exact = sameFirstName.filter((customer) => normalizeName(customer.lastName ?? '') === last)
+    return exact.length > 0 ? exact : sameFirstName.filter((customer) => !customer.lastName)
+}
+
+// Numéro français saisi en national (06…) converti au format international attendu par wa.me.
+export function whatsappLink(phone: string, message: string): string | null {
+    const digits = phone.replace(/\D/g, '')
+    const international = phone.trim().startsWith('+') ? digits
+        : digits.startsWith('00') ? digits.slice(2)
+        : digits.length === 10 && digits.startsWith('0') ? `33${digits.slice(1)}`
+        : digits
+    return international.length >= 8 ? `https://wa.me/${international}?text=${encodeURIComponent(message)}` : null
+}
+
+export function formatEuros(value: number) {
+    return value.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })
+}
+
 export function isUserRole(value: unknown): value is UserRole {
     return typeof value === 'string' && USER_ROLES.includes(value as UserRole)
 }
 
-export function destinationForRole(role: unknown): '/dashboard' | '/login?role=stringer' {
+export function destinationForRole(role: unknown): '/dashboard' | '/player' | '/login' {
     if (role === 'stringer') return '/dashboard'
-    return '/login?role=stringer'
+    if (role === 'player') return '/player'
+    return '/login'
+}
+
+// Un identifiant avec @ est d'abord cherché comme e-mail : un nom d'utilisateur égal à
+// l'e-mail d'un autre compte ne peut donc pas intercepter sa connexion.
+export function loginLookups(identifier: string, role?: UserRole): ({ email: string; role?: UserRole } | { username: string; role?: UserRole })[] {
+    const value = identifier.trim().toLowerCase()
+    const scope = role ? { role } : {}
+    return value.includes('@')
+        ? [{ email: value, ...scope }, { username: value, ...scope }]
+        : [{ username: value, ...scope }]
+}
+
+// Référence publique d'un compte (cordeur ou client) : username#1234
+export function formatUserReference(user: { username: string; referenceCode: string | null }): string | null {
+    return user.referenceCode ? `${user.username}#${user.referenceCode}` : null
+}
+
+export function parseUserReference(value: unknown): { username: string; referenceCode: string } | null {
+    if (typeof value !== 'string') return null
+    const match = /^(.{3,50})#(\d{4})$/.exec(value.trim())
+    return match ? { username: match[1].toLowerCase(), referenceCode: match[2] } : null
 }
 
 export function parseRegistrationInput(input: unknown): ValidationResult<{
@@ -63,6 +124,8 @@ export function parseRegistrationInput(input: unknown): ValidationResult<{
     email: string
     password: string
     role: UserRole
+    firstName: string | null
+    lastName: string | null
 }> {
     if (!isRecord(input)) return { ok: false, error: 'Requête invalide' }
 
@@ -79,11 +142,19 @@ export function parseRegistrationInput(input: unknown): ValidationResult<{
     if (password.length < 8 || password.length > 128) {
         return { ok: false, error: 'Le mot de passe doit contenir entre 8 et 128 caractères' }
     }
-    if (typeof input.role !== 'string' || !PUBLIC_USER_ROLES.includes(input.role as 'stringer')) {
+    if (typeof input.role !== 'string' || !PUBLIC_USER_ROLES.includes(input.role as UserRole)) {
         return { ok: false, error: 'Rôle invalide' }
     }
+    const role = input.role as UserRole
+    if (role === 'stringer') return { ok: true, data: { username, email, password, role, firstName: null, lastName: null } }
 
-    return { ok: true, data: { username, email, password, role: 'stringer' } }
+    // Un client s'identifie auprès de son cordeur par son nom.
+    const firstName = typeof input.firstName === 'string' ? input.firstName.trim() : ''
+    const lastName = typeof input.lastName === 'string' && input.lastName.trim() ? input.lastName.trim() : null
+    if (!firstName || firstName.length > 80) return { ok: false, error: 'Prénom invalide' }
+    if (lastName && lastName.length > 80) return { ok: false, error: 'Nom invalide' }
+
+    return { ok: true, data: { username, email, password, role, firstName, lastName } }
 }
 
 function isValidEmail(value: string): boolean {
@@ -107,47 +178,41 @@ export function parseProfileSettingsInput(formData: FormData): ValidationResult<
     return { ok: true, data: { username, email } }
 }
 
-export function parseJobInput(formData: FormData): ValidationResult<{
-    firstName: string
+type RacketInput = {
     sport: Sport
     racketBrand: string
     racketModel: string | null
     tension: string
     stringSource: StringSource
     playerStringName: string | null
-    discount: number
-    cost: number
     stringId: number | null
-}> {
-    const firstName = boundedText(formData.get('firstName'), 80)
+}
+
+// Champs communs à une pose saisie par le cordeur et à une demande envoyée par le client.
+function parseRacketInput(formData: FormData): ValidationResult<RacketInput> {
     const sport = formData.get('sport')
     const racketBrand = boundedText(formData.get('racketBrand'), 80)
     const modelValue = formData.get('racketModel')
     const racketModel = typeof modelValue === 'string' && modelValue.trim() ? boundedText(modelValue, 120) : null
-    if (modelValue && (typeof modelValue !== 'string' || modelValue.trim().length > 120)) return { ok: false, error: 'Modèle de raquette invalide' }
     const tension = parseTension(formData.get('tension'))
     const stringSource = formData.get('stringSource')
     const playerStringNameValue = formData.get('playerStringName')
     const playerStringName = typeof playerStringNameValue === 'string' && playerStringNameValue.trim()
         ? playerStringNameValue.trim().slice(0, 120)
         : null
-    const discount = finiteNumber(formData.get('discount')) ?? 0
-    const cost = finiteNumber(formData.get('cost')) ?? 0
     const rawStringId = finiteNumber(formData.get('stringId'))
 
-    if (!firstName) return { ok: false, error: 'Prénom invalide' }
     if (typeof sport !== 'string' || !SPORTS.includes(sport as Sport)) {
         return { ok: false, error: 'Sport invalide' }
     }
     if (!racketBrand) return { ok: false, error: 'Marque de raquette invalide' }
+    if (modelValue && (typeof modelValue !== 'string' || modelValue.trim().length > 120)) return { ok: false, error: 'Modèle de raquette invalide' }
     if (tension === null) {
         return { ok: false, error: 'Tension invalide' }
     }
     if (typeof stringSource !== 'string' || !STRING_SOURCES.includes(stringSource as StringSource)) {
         return { ok: false, error: 'Source du cordage invalide' }
     }
-    if (discount < 0 || discount > 10_000) return { ok: false, error: 'Remise invalide' }
-    if (cost < 0 || cost > 10_000) return { ok: false, error: 'Coût invalide' }
     if (stringSource === 'shop' && (rawStringId === null || !Number.isInteger(rawStringId) || rawStringId <= 0)) {
         return { ok: false, error: 'Cordage atelier requis' }
     }
@@ -158,18 +223,58 @@ export function parseJobInput(formData: FormData): ValidationResult<{
     return {
         ok: true,
         data: {
-            firstName,
             sport: sport as Sport,
             racketBrand,
             racketModel,
             tension,
             stringSource: stringSource as StringSource,
             playerStringName,
-            discount,
-            cost,
             stringId: stringSource === 'shop' ? rawStringId : null,
         },
     }
+}
+
+export function parseJobInput(formData: FormData): ValidationResult<RacketInput & {
+    customerId: number | null
+    firstName: string
+    lastName: string | null
+    discount: number
+    cost: number
+}> {
+    const firstName = boundedText(formData.get('firstName'), 80)
+    const lastNameValue = formData.get('lastName')
+    const lastName = boundedText(lastNameValue, 80)
+    const rawCustomerId = finiteNumber(formData.get('customerId'))
+    const discount = finiteNumber(formData.get('discount')) ?? 0
+    const cost = finiteNumber(formData.get('cost')) ?? 0
+
+    if (!firstName) return { ok: false, error: 'Prénom invalide' }
+    if (typeof lastNameValue === 'string' && lastNameValue.trim().length > 80) return { ok: false, error: 'Nom invalide' }
+    if (rawCustomerId !== null && (!Number.isSafeInteger(rawCustomerId) || rawCustomerId <= 0)) {
+        return { ok: false, error: 'Client invalide' }
+    }
+    const racket = parseRacketInput(formData)
+    if (!racket.ok) return racket
+    if (discount < 0 || discount > 10_000) return { ok: false, error: 'Remise invalide' }
+    if (cost < 0 || cost > 10_000) return { ok: false, error: 'Coût invalide' }
+
+    return { ok: true, data: { ...racket.data, customerId: rawCustomerId, firstName, lastName, discount, cost } }
+}
+
+export function parseStringingRequestInput(formData: FormData): ValidationResult<RacketInput & {
+    stringerId: number
+    message: string | null
+}> {
+    const stringerId = finiteNumber(formData.get('stringerId'))
+    const messageValue = formData.get('message')
+    const message = typeof messageValue === 'string' && messageValue.trim() ? messageValue.trim() : null
+
+    if (stringerId === null || !Number.isSafeInteger(stringerId) || stringerId <= 0) return { ok: false, error: 'Choisissez votre cordeur' }
+    const racket = parseRacketInput(formData)
+    if (!racket.ok) return racket
+    if (message && message.length > 500) return { ok: false, error: 'Le message ne doit pas dépasser 500 caractères' }
+
+    return { ok: true, data: { ...racket.data, stringerId, message } }
 }
 
 export function calculateJobPrice({
@@ -268,10 +373,6 @@ export function parseStringReferenceInput(formData: FormData): ValidationResult<
     }
 }
 
-export function balanceAdjustmentForPaidToggle(price: number, currentlyPaid: boolean): number {
-    return currentlyPaid ? price : -price
-}
-
 export const JOB_STATUS_FIELDS = ['isDone', 'isPaid', 'isReturned'] as const
 export type JobStatusField = (typeof JOB_STATUS_FIELDS)[number]
 
@@ -286,4 +387,78 @@ export function canToggleJobStatus(
     if (field === 'isReturned' && !job.isReturned) return job.isDone
     if (field === 'isDone' && job.isDone && job.isReturned) return false
     return true
+}
+
+function parseContactInput(formData: FormData): ValidationResult<{
+    firstName: string
+    lastName: string | null
+    phone: string | null
+    email: string | null
+}> {
+    const text = (name: string) => {
+        const value = formData.get(name)
+        return typeof value === 'string' ? value.trim() : ''
+    }
+    const firstName = boundedText(formData.get('firstName'), 80)
+    const lastName = text('lastName') || null
+    const phone = text('phone') || null
+    const email = text('email').toLowerCase() || null
+
+    if (!firstName) return { ok: false, error: 'Prénom invalide' }
+    if (lastName && lastName.length > 80) return { ok: false, error: 'Nom invalide' }
+    if (phone && (!/^\+?[\d\s.()-]{6,30}$/.test(phone) || phone.replace(/\D/g, '').length < 6)) {
+        return { ok: false, error: 'Numéro de téléphone invalide' }
+    }
+    if (email && !isValidEmail(email)) return { ok: false, error: 'Adresse e-mail invalide' }
+
+    return { ok: true, data: { firstName, lastName, phone, email } }
+}
+
+export function parseCustomerInput(formData: FormData): ValidationResult<{
+    firstName: string
+    lastName: string | null
+    phone: string | null
+    email: string | null
+    sport: Sport
+}> {
+    const contact = parseContactInput(formData)
+    if (!contact.ok) return contact
+    const sport = formData.get('sport')
+    if (typeof sport !== 'string' || !SPORTS.includes(sport as Sport)) return { ok: false, error: 'Sport invalide' }
+
+    return { ok: true, data: { ...contact.data, sport: sport as Sport } }
+}
+
+export function parsePasswordChangeInput(formData: FormData): ValidationResult<{
+    currentPassword: string
+    newPassword: string
+}> {
+    const currentPassword = formData.get('currentPassword')
+    const newPassword = formData.get('newPassword')
+    const confirmation = formData.get('confirmPassword')
+
+    if (typeof currentPassword !== 'string' || !currentPassword) {
+        return { ok: false, error: 'Saisissez votre mot de passe actuel' }
+    }
+    if (typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > 128) {
+        return { ok: false, error: 'Le nouveau mot de passe doit contenir entre 8 et 128 caractères' }
+    }
+    if (newPassword !== confirmation) {
+        return { ok: false, error: 'Les deux nouveaux mots de passe ne correspondent pas' }
+    }
+    return { ok: true, data: { currentPassword, newPassword } }
+}
+
+export function parsePlayerProfileInput(formData: FormData): ValidationResult<{
+    firstName: string
+    lastName: string | null
+    phone: string | null
+    email: string
+}> {
+    const contact = parseContactInput(formData)
+    if (!contact.ok) return contact
+    const { email, ...rest } = contact.data
+    if (!email) return { ok: false, error: 'Adresse e-mail invalide' }
+
+    return { ok: true, data: { ...rest, email } }
 }

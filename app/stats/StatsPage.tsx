@@ -7,7 +7,7 @@ import { pageStyles } from '@/lib/styles'
 import { ExportButton } from '@/components/export-button'
 import { requireRole } from '@/lib/auth'
 import { PageIntro } from '@/components/page-intro'
-import { getJobStatusWhere } from '@/lib/domain'
+import { customerMatchesSearch, getJobStatusWhere } from '@/lib/domain'
 import { ActivityReport } from '@/components/activity-report'
 
 export const dynamic = 'force-dynamic'
@@ -25,54 +25,29 @@ export default async function StatsPage({
     const { id: userId } = await requireRole('stringer')
 
 
-    // --- History Logic ---
-    // Helper function to normalize strings (remove accents and lowercase)
-    function normalizeString(str: string): string {
-        return str
-            .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '') // Remove accents
-            .toLowerCase()
+    const where: Prisma.RacketJobWhereInput = { userId, ...getJobStatusWhere(status) }
+    if (sport) where.customer = { sport }
+
+    // La recherche ignore accents et casse : SQLite ne sait pas le faire, on filtre les clients ici.
+    if (search) {
+        const customers = await prisma.customer.findMany({
+            where: { userId },
+            select: { id: true, firstName: true, lastName: true },
+        })
+        where.customerId = { in: customers.filter((customer) => customerMatchesSearch(customer, search)).map((customer) => customer.id) }
     }
 
-    const where: Prisma.RacketJobWhereInput = { userId }
-
-    // Filter by Sport (can be done at DB level)
-    if (sport) {
-        where.customer = {
-            sport: sport
-        }
-    }
-
-    Object.assign(where, getJobStatusWhere(status))
-
-    // Fetch ALL jobs for statistics - only for current user
     const allJobs = await prisma.racketJob.findMany({
         where: { userId },
         orderBy: { createdAt: 'desc' }
     })
 
-    // Fetch jobs for history table (with filters)
-    let historyJobs = await prisma.racketJob.findMany({
+    const historyJobs = await prisma.racketJob.findMany({
         where,
-        include: {
-            customer: true
-        },
-        orderBy: {
-            createdAt: 'desc'
-        },
-        take: 100 // Fetch more to filter client-side
+        include: { customer: { select: { id: true, firstName: true, lastName: true, phone: true, sport: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
     })
-
-    // Apply name search filter client-side (case and accent insensitive)
-    if (search) {
-        const normalizedSearch = normalizeString(search)
-        historyJobs = historyJobs.filter(job =>
-            normalizeString(job.customer.firstName).includes(normalizedSearch)
-        )
-    }
-
-    // Limit to 50 results
-    historyJobs = historyJobs.slice(0, 50)
 
     return (
         <div className={pageStyles.wrapper}>
@@ -110,11 +85,7 @@ export default async function StatsPage({
                             historyJobs.map((job) => (
                                 <JobRow key={job.id} job={{
                                     ...job,
-                                    createdAt: job.createdAt.toISOString(),
-                                    customer: {
-                                        firstName: job.customer.firstName,
-                                        sport: job.customer.sport
-                                    }
+                                    createdAt: job.createdAt.toISOString()
                                 }} />
                             ))
                         )}

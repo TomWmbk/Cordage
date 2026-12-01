@@ -23,7 +23,7 @@ export default async function LandingPage() {
                 <Link href="/" aria-label="Atelier Cordage — accueil"><BrandLockup /></Link>
                 <div className="flex items-center gap-2">
                     <ThemeToggle />
-                    <Link href="/login?role=stringer" className="hidden h-10 items-center border border-ink px-4 text-sm font-semibold transition-colors hover:bg-ink hover:text-white sm:inline-flex dark:border-white dark:hover:bg-white dark:hover:text-ink">
+                    <Link href="/login" className="hidden h-10 items-center border border-ink px-4 text-sm font-semibold transition-colors hover:bg-ink hover:text-white sm:inline-flex dark:border-white dark:hover:bg-white dark:hover:text-ink">
                         Connexion
                     </Link>
                 </div>
@@ -46,13 +46,20 @@ export default async function LandingPage() {
                         </p>
                         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                             <Link href="/login?role=stringer" className="group inline-flex h-13 items-center justify-between gap-8 border border-ink bg-ink px-5 text-sm font-bold text-white shadow-[5px_5px_0_var(--accent)] transition-all hover:-translate-y-1 hover:shadow-[8px_8px_0_var(--accent)] dark:border-acid dark:bg-acid dark:text-acid-ink">
-                                Ouvrir mon atelier
+                                Espace cordeur
                                 <ArrowUpRight className="h-5 w-5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                             </Link>
-                            <Link href="/register" className="inline-flex h-13 items-center justify-center border border-line bg-surface px-5 text-sm font-semibold transition-colors hover:border-ink dark:hover:border-acid">
-                                Créer un compte cordeur
+                            <Link href="/login?role=player" className="group inline-flex h-13 items-center justify-between gap-8 border border-line bg-surface px-5 text-sm font-bold transition-colors hover:border-ink dark:hover:border-acid">
+                                Espace client
+                                <ArrowUpRight className="h-5 w-5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                             </Link>
                         </div>
+                        <p className="mt-4 text-sm text-muted">
+                            Pas encore de compte ?{' '}
+                            <Link href="/register?role=stringer" className="font-semibold text-ink underline decoration-acid decoration-2 underline-offset-4 dark:text-white">Je suis cordeur</Link>
+                            {' · '}
+                            <Link href="/register?role=player" className="font-semibold text-ink underline decoration-acid decoration-2 underline-offset-4 dark:text-white">Je fais corder mes raquettes</Link>
+                        </p>
                     </div>
 
                     <div className="motion-enter-delayed relative mx-auto h-[28rem] w-full max-w-lg text-ink sm:h-[36rem] dark:text-stone-100">

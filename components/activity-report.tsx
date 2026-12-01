@@ -2,10 +2,10 @@
 
 import { useState } from 'react'
 import { activityStats, type ActivityJob } from '@/lib/activity-stats'
+import { formatEuros } from '@/lib/domain'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 import { ChevronDown } from 'lucide-react'
 
-const euro = (value: number) => value.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })
 
 export function ActivityReport({ jobs }: { jobs: ActivityJob[] }) {
     const currentYear = new Date().getFullYear()
@@ -44,10 +44,10 @@ export function ActivityReport({ jobs }: { jobs: ActivityJob[] }) {
         </div>
         <div className="grid grid-cols-2 divide-x divide-line border border-line bg-surface lg:grid-cols-4">
             {[
-                ['CA encaissé',euro(stats.revenue)],
-                [stats.unknown ? 'Marge partielle*' : 'Marge après matière',euro(stats.margin)],
+                ['CA encaissé',formatEuros(stats.revenue)],
+                [stats.unknown ? 'Marge partielle*' : 'Marge après matière',formatEuros(stats.margin)],
                 ['Poses réalisées',stats.volume],
-                ['À encaisser',euro(stats.outstanding)],
+                ['À encaisser',formatEuros(stats.outstanding)],
             ].map(([label,value])=><div key={label} className="px-4 py-3 sm:px-5"><p className="text-xs text-muted">{label}</p><p className="mt-1 font-display text-3xl font-bold tabular-nums">{value}</p></div>)}
         </div>
         <div className="border border-line bg-surface px-3 pt-4 sm:px-5">
@@ -61,7 +61,7 @@ export function ActivityReport({ jobs }: { jobs: ActivityJob[] }) {
                         <CartesianGrid stroke="var(--line)" strokeDasharray="3 3" vertical={false} />
                         <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{fill:'var(--muted)',fontSize:11}} minTickGap={12} />
                         <YAxis axisLine={false} tickLine={false} allowDecimals={metric==='revenue'} tick={{fill:'var(--muted)',fontSize:11}} />
-                        <Tooltip cursor={{fill:'var(--surface-strong)'}} contentStyle={{background:'var(--surface)',border:'1px solid var(--line)',color:'var(--foreground)'}} formatter={value=>metric==='revenue' ? euro(Number(value)) : `${value} poses`} />
+                        <Tooltip cursor={{fill:'var(--surface-strong)'}} contentStyle={{background:'var(--surface)',border:'1px solid var(--line)',color:'var(--foreground)'}} formatter={value=>metric==='revenue' ? formatEuros(Number(value)) : `${value} poses`} />
                         <Bar dataKey={metric} name={metric==='revenue' ? 'CA' : 'Poses'} fill="#a7cb17" maxBarSize={36} radius={[2,2,0,0]} />
                     </BarChart>
                 </ResponsiveContainer>
@@ -69,7 +69,7 @@ export function ActivityReport({ jobs }: { jobs: ActivityJob[] }) {
             {stats.volume===0 && stats.revenue===0 && <p className="pb-3 text-center text-xs text-muted">Aucune activité sur cette période.</p>}
         </div>
         <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
-            <span>Matière connue : {euro(stats.costs)}</span><span>Rendu non payé : {euro(stats.returnedUnpaid)}</span>
+            <span>Matière connue : {formatEuros(stats.costs)}</span><span>Rendu non payé : {formatEuros(stats.returnedUnpaid)}</span>
             {stats.unknown>0 && <span className="text-amber-700 dark:text-amber-400">* {stats.unknown} coût(s) inconnu(s)</span>}
         </div>
         <details className="group border border-line bg-surface">
@@ -78,7 +78,7 @@ export function ActivityReport({ jobs }: { jobs: ActivityJob[] }) {
             </summary>
             <div className="border-t border-line px-4 pb-4">
                 <p className="py-3 text-xs text-muted">Recettes avec main-d’œuvre. Regroupement par référence de bobine.</p>
-                <div className="overflow-x-auto"><table className="w-full min-w-[540px] text-left text-sm"><thead><tr>{['Bobine','Poses','Recettes','Matière','Marge'].map(h=><th className="border-b border-line px-2 py-2 font-medium text-muted" key={h}>{h}</th>)}</tr></thead><tbody>{reels.map((r,i)=><tr key={i}><td className="px-2 py-3">{r.name}</td><td className="px-2 py-3">{r.volume}</td><td className="px-2 py-3">{euro(r.revenue)}</td><td className="px-2 py-3">{euro(r.cost)}{r.unknown>0 && '*'}</td><td className="px-2 py-3 font-semibold">{euro(r.revenue-r.cost)}{r.unknown>0 && '*'}</td></tr>)}</tbody></table></div>
+                <div className="overflow-x-auto"><table className="w-full min-w-[540px] text-left text-sm"><thead><tr>{['Bobine','Poses','Recettes','Matière','Marge'].map(h=><th className="border-b border-line px-2 py-2 font-medium text-muted" key={h}>{h}</th>)}</tr></thead><tbody>{reels.map((r,i)=><tr key={i}><td className="px-2 py-3">{r.name}</td><td className="px-2 py-3">{r.volume}</td><td className="px-2 py-3">{formatEuros(r.revenue)}</td><td className="px-2 py-3">{formatEuros(r.cost)}{r.unknown>0 && '*'}</td><td className="px-2 py-3 font-semibold">{formatEuros(r.revenue-r.cost)}{r.unknown>0 && '*'}</td></tr>)}</tbody></table></div>
                 {!reels.length && <p className="py-4 text-sm text-muted">Aucune pose sur cette période.</p>}
             </div>
         </details>

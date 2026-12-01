@@ -7,6 +7,7 @@ import { Input } from '@/components/input'
 import { Plus, Pencil, Trash2, X, Search, CircleDotDashed } from 'lucide-react'
 import { createStringReference, updateStringReference, deleteStringReference } from '@/app/stock/actions'
 import { inputStyles } from '@/lib/styles'
+import { onFormSubmit } from '@/lib/utils'
 
 type StringReference = {
     id: number
@@ -37,23 +38,29 @@ export function StockManager({ initialStrings }: { initialStrings: StringReferen
         setError('')
         setSubmitting(true)
         try {
-            if (editingString) {
-                await updateStringReference(editingString.id, formData)
-            } else {
-                await createStringReference(formData)
+            const result = editingString
+                ? await updateStringReference(editingString.id, formData)
+                : await createStringReference(formData)
+            if (!result.ok) {
+                setError(result.error)
+                return
             }
             setIsModalOpen(false)
             setEditingString(null)
-        } catch (submissionError) {
-            setError(submissionError instanceof Error ? submissionError.message : 'Impossible d’enregistrer cette référence')
+        } catch {
+            setError('Impossible d’enregistrer cette référence. Réessayez.')
         } finally {
             setSubmitting(false)
         }
     }
 
     const handleDelete = async (id: number) => {
-        if (confirm('Êtes-vous sûr de vouloir supprimer cette référence ?')) {
-            await deleteStringReference(id)
+        if (!confirm('Êtes-vous sûr de vouloir supprimer cette référence ?')) return
+        try {
+            const result = await deleteStringReference(id)
+            if (!result.ok) alert(result.error)
+        } catch {
+            alert('Suppression impossible. Réessayez.')
         }
     }
 
@@ -173,7 +180,7 @@ export function StockManager({ initialStrings }: { initialStrings: StringReferen
                             </Button>
                         </div>
 
-                        <form action={handleSubmit} className="p-4 space-y-4">
+                        <form onSubmit={onFormSubmit(handleSubmit)} className="p-4 space-y-4">
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div className="space-y-2">
                                     <label htmlFor="string-brand" className="text-sm font-semibold text-ink dark:text-white">Marque</label>

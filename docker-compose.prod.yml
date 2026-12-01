@@ -9,6 +9,8 @@ services:
       DATABASE_URL: file:/app/data/cordage.db
       AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET doit etre defini}
       NEXTAUTH_URL: ${NEXTAUTH_URL:?NEXTAUTH_URL doit etre defini}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
     volumes:
       - cordage-data:/app/data
     restart: unless-stopped

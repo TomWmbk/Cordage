@@ -1,5 +1,6 @@
 import { db } from './lib/db'
 import bcrypt from 'bcryptjs'
+import { generateReferenceCode } from './lib/stringer-reference'
 
 async function main() {
     const username = process.argv[2]?.trim().toLowerCase()
@@ -11,8 +12,8 @@ async function main() {
     }
 
     // Check if user already exists
-    const existingUser = await db.user.findUnique({
-        where: { username }
+    const existingUser = await db.user.findFirst({
+        where: { username, role: 'stringer' }
     })
 
     if (existingUser) {
@@ -27,7 +28,8 @@ async function main() {
     const user = await db.user.create({
         data: {
             username,
-            password: hashedPassword
+            password: hashedPassword,
+            referenceCode: generateReferenceCode(),
         }
     })
 

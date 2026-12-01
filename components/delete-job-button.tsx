@@ -3,14 +3,21 @@
 import { deleteJob } from '@/app/actions'
 import { Trash2 } from 'lucide-react'
 
-export function DeleteJobButton({ jobId }: { jobId: number }) {
+export function DeleteJobButton({ jobId, onError }: { jobId: number; onError: (message: string) => void }) {
+    const handleDelete = async () => {
+        if (!confirm('Voulez-vous vraiment supprimer ce cordage ?')) return
+        onError('')
+        try {
+            const result = await deleteJob(jobId)
+            if (!result.ok) onError(result.error)
+        } catch {
+            onError('Suppression impossible. Réessayez.')
+        }
+    }
+
     return (
         <button
-            onClick={() => {
-                if (confirm('Voulez-vous vraiment supprimer ce cordage ?')) {
-                    deleteJob(jobId)
-                }
-            }}
+            onClick={handleDelete}
             className="p-1 text-muted transition-colors hover:bg-red-500/10 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acid"
             title="Supprimer"
             aria-label="Supprimer ce cordage"

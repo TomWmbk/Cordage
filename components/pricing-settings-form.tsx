@@ -6,6 +6,7 @@ import { updatePricingSettings } from '@/app/settings/actions'
 import { Button } from '@/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/card'
 import { Input } from '@/components/input'
+import { onFormSubmit } from '@/lib/utils'
 
 export function PricingSettingsForm({ laborPrice }: { laborPrice: number }) {
     const [error, setError] = useState('')
@@ -17,10 +18,11 @@ export function PricingSettingsForm({ laborPrice }: { laborPrice: number }) {
         setSuccess('')
         setSubmitting(true)
         try {
-            await updatePricingSettings(formData)
-            setSuccess('Prix de pose enregistré.')
-        } catch (submissionError) {
-            setError(submissionError instanceof Error ? submissionError.message : 'Impossible d’enregistrer le tarif')
+            const result = await updatePricingSettings(formData)
+            if (result.ok) setSuccess('Prix de pose enregistré.')
+            else setError(result.error)
+        } catch {
+            setError('Impossible d’enregistrer le tarif. Réessayez.')
         } finally {
             setSubmitting(false)
         }
@@ -39,7 +41,7 @@ export function PricingSettingsForm({ laborPrice }: { laborPrice: number }) {
                     <p className="text-sm leading-6 text-muted">
                         Avec une bobine de l’atelier, le total correspond à la pose plus le prix du cordage. Avec la bobine du joueur, seule la pose est facturée.
                     </p>
-                    <form action={handleSubmit} className="space-y-5">
+                    <form onSubmit={onFormSubmit(handleSubmit)} className="space-y-5">
                         <div className="max-w-xs space-y-2">
                             <label htmlFor="labor-price" className="block text-sm font-semibold text-ink dark:text-white">Prix de la pose</label>
                             <div className="relative">

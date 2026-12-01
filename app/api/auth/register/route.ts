@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import bcrypt from 'bcryptjs'
 import { parseRegistrationInput } from '@/lib/domain'
 import { Prisma } from '@prisma/client'
+import { generateReferenceCode } from '@/lib/stringer-reference'
 
 export async function POST(request: Request) {
     try {
@@ -13,11 +14,11 @@ export async function POST(request: Request) {
 
         const parsed = parseRegistrationInput(await request.json())
         if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 })
-        const { username, email, password, role } = parsed.data
+        const { username, email, password, role, firstName, lastName } = parsed.data
 
         // Vérifier si l'utilisateur existe déjà
         const existingUser = await db.user.findFirst({
-            where: { OR: [{ username }, { email }] },
+            where: { role, OR: [{ username }, { email }] },
             select: { username: true, email: true },
         })
 
@@ -37,7 +38,10 @@ export async function POST(request: Request) {
                 username,
                 email,
                 password: hashedPassword,
-                role
+                role,
+                firstName,
+                lastName,
+                referenceCode: generateReferenceCode(),
             }
         })
 

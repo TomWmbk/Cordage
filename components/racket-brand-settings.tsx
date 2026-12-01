@@ -14,8 +14,11 @@ export function RacketBrandSettings({ brands }: { brands: string[] }) {
         <div className="flex flex-wrap gap-2">{brands.map(brand => <span key={brand} className="border border-line px-3 py-1 text-sm">{brand}</span>)}</div>
         <form className="flex flex-col sm:flex-row gap-3" action={async data => {
             setPending(true); setMessage('')
-            try { await addRacketBrand(data); setMessage('Marque ajoutée au menu.') }
-            catch (e) { setMessage(e instanceof Error ? e.message : 'Enregistrement impossible') }
+            try {
+                const result = await addRacketBrand(data)
+                setMessage(result.ok ? 'Marque ajoutée au menu.' : result.error)
+            }
+            catch { setMessage('Enregistrement impossible. Réessayez.') }
             finally { setPending(false) }
         }}>
             <label className="flex-1 space-y-2">Ajouter une marque<Input name="name" maxLength={80} placeholder="Ex. Kawasaki" required /></label>

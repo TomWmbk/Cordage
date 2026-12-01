@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { BarChart3, LayoutDashboard, Menu, Package, Settings, X } from 'lucide-react'
+import { BarChart3, Inbox, LayoutDashboard, Menu, Package, Send, Settings, UserRound, Users, X } from 'lucide-react'
 import { useSession } from 'next-auth/react'
 import { ThemeToggle } from './theme-toggle'
 import { AccountMenu } from './account-menu'
@@ -12,16 +12,24 @@ import { BrandLockup } from './brand-mark'
 
 const stringerLinks = [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { href: '/clients', label: 'Clients', icon: Users },
+    { href: '/demandes', label: 'Demandes', icon: Inbox },
     { href: '/stock', label: 'Stock', icon: Package },
     { href: '/stats', label: 'Stats', icon: BarChart3 },
     { href: '/settings', label: 'Paramètres', icon: Settings },
+]
+
+const playerLinks = [
+    { href: '/player', label: 'Mon espace', icon: UserRound },
+    { href: '/player/demande', label: 'Demander un cordage', icon: Send },
 ]
 
 export function Header() {
     const { data: session } = useSession()
     const pathname = usePathname()
     const [menuOpen, setMenuOpen] = useState(false)
-    const links = session?.user?.role === 'stringer' ? stringerLinks : []
+    const role = session?.user?.role
+    const links = role === 'stringer' ? stringerLinks : role === 'player' ? playerLinks : []
 
     return (
         <header className="sticky top-0 z-50 border-b border-ink/10 bg-canvas/92 backdrop-blur-xl dark:border-white/10">
@@ -36,10 +44,10 @@ export function Header() {
                         <Link
                             key={href}
                             href={href}
-                            aria-current={pathname === href ? 'page' : undefined}
+                            aria-current={isActive(pathname, href) ? 'page' : undefined}
                             className={cn(
                                 'relative inline-flex items-center gap-2 px-3 py-2 text-sm font-semibold transition-colors after:absolute after:inset-x-3 after:-bottom-[13px] after:h-0.5 after:origin-left after:bg-acid after:transition-transform',
-                                pathname === href
+                                isActive(pathname, href)
                                     ? 'text-ink after:scale-x-100 dark:text-white'
                                     : 'text-muted after:scale-x-0 hover:text-ink dark:hover:text-white'
                             )}
@@ -53,7 +61,7 @@ export function Header() {
                 <div className="flex shrink-0 items-center gap-2">
                     <ThemeToggle />
                     {session && (
-                        <AccountMenu username={session.user?.name || 'Mon compte'} />
+                        <AccountMenu username={session.user?.name || 'Mon compte'} isPlayer={role === 'player'} />
                     )}
                     {links.length > 0 && (
                         <button
@@ -78,10 +86,10 @@ export function Header() {
                                 key={href}
                                 href={href}
                                 onClick={() => setMenuOpen(false)}
-                                aria-current={pathname === href ? 'page' : undefined}
+                                aria-current={isActive(pathname, href) ? 'page' : undefined}
                                 className={cn(
                                     'flex min-h-14 flex-col items-center justify-center gap-1 rounded-sm border px-2 py-2 text-xs font-semibold transition-colors',
-                                    pathname === href
+                                    isActive(pathname, href)
                                         ? 'border-ink bg-ink text-white dark:border-acid dark:bg-acid dark:text-acid-ink'
                                         : 'border-transparent text-muted hover:border-line hover:text-ink dark:hover:text-white'
                                 )}
@@ -95,4 +103,9 @@ export function Header() {
             )}
         </header>
     )
+}
+
+function isActive(pathname: string, href: string) {
+    // « Mon espace » (/player) ne reste pas actif sur ses sous-pages.
+    return pathname === href || (href !== '/player' && pathname.startsWith(`${href}/`))
 }

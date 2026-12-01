@@ -7,7 +7,7 @@ import { signOut } from 'next-auth/react'
 import { ChevronDown, LogOut, Pencil, UserRound } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-export function AccountMenu({ username }: { username: string }) {
+export function AccountMenu({ username, isPlayer }: { username: string; isPlayer: boolean }) {
     const [open, setOpen] = useState(false)
     const containerRef = useRef<HTMLDivElement>(null)
     const triggerRef = useRef<HTMLButtonElement>(null)
@@ -36,7 +36,7 @@ export function AccountMenu({ username }: { username: string }) {
     const handleLogout = async () => {
         setOpen(false)
         await signOut({ redirect: false })
-        router.replace('/login?role=stringer')
+        router.replace('/')
         router.refresh()
     }
 
@@ -69,13 +69,13 @@ export function AccountMenu({ username }: { username: string }) {
                         <p className="mt-1 truncate text-sm font-semibold text-ink dark:text-white">{username}</p>
                     </div>
                     <Link
-                        href="/settings#profile"
+                        href={isPlayer ? '/player#profile' : '/settings#profile'}
                         role="menuitem"
                         onClick={() => setOpen(false)}
                         className="mt-1 flex min-h-11 items-center gap-3 px-3 py-2 text-sm font-semibold text-ink transition-colors hover:bg-acid focus-visible:bg-acid focus-visible:outline-none dark:text-white dark:hover:text-acid-ink dark:focus-visible:text-acid-ink"
                     >
                         <Pencil className="h-4 w-4" aria-hidden="true" />
-                        Modifier le nom d’utilisateur
+                        {isPlayer ? 'Modifier mon profil' : 'Modifier le nom d’utilisateur'}
                     </Link>
                     <button
                         type="button"
