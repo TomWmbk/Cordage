@@ -17,10 +17,12 @@ model Customer {
   userId         Int
   user           User        @relation(fields: [userId], references: [id])
   firstName      String
+  lastName       String?
+  phone          String?
+  email          String?
   sport          String      // "Tennis", "Badminton", "Squash"
   defaultTension String?     // e.g. "24" or "24/23"
   defaultPrice   Float?
-  balance        Float       @default(0.0)
   createdAt      DateTime    @default(now())
   
   jobs           RacketJob[]
@@ -43,7 +45,6 @@ model User {
   customers  Customer[]
   racketJobs RacketJob[]
   stringReferences StringReference[]
-  passkeys Passkey[]
 }
 
 model RacketJob {
@@ -100,15 +101,4 @@ model RacketBrand {
   name String
   key String
   @@unique([userId, key])
-}
-
-model Passkey {
-  id          String @id
-  userId      Int
-  publicKey   Bytes
-  counter     BigInt
-  deviceType  String
-  backedUp    Boolean
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

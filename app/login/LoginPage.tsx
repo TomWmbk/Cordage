@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useState } from 'react'
 import { signIn } from 'next-auth/react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
@@ -14,21 +14,17 @@ function LoginForm() {
     const [username, setUsername] = useState('')
     const [password, setPassword] = useState('')
     const [error, setError] = useState('')
-    const [success, setSuccess] = useState('')
     const [loading, setLoading] = useState(false)
     const router = useRouter()
     const searchParams = useSearchParams()
 
-    useEffect(() => {
-        if (searchParams.get('registered') === 'true') {
-            setSuccess('Compte créé. Votre atelier est prêt.')
-        }
-    }, [searchParams])
+    const [submitted, setSubmitted] = useState(false)
+    const success = !submitted && searchParams.get('registered') === 'true' ? 'Compte créé. Votre atelier est prêt.' : ''
 
     const handleSubmit = async (event: React.FormEvent) => {
         event.preventDefault()
         setError('')
-        setSuccess('')
+        setSubmitted(true)
         setLoading(true)
 
         try {

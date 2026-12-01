@@ -36,9 +36,13 @@ export default async function DashboardPage({
         }
     })
 
-    // Fetch string references for the form
+    const jobToEdit = Number.isSafeInteger(editId) && editId > 0
+        ? await prisma.racketJob.findFirst({ where: { id: editId, userId }, include: { customer: true } })
+        : null
+
+    // Une pose modifiée garde son cordage dans la liste, même s'il n'est plus en stock.
     const stringReferences = await prisma.stringReference.findMany({
-        where: { userId, isInStock: true },
+        where: { userId, OR: [{ isInStock: true }, { id: jobToEdit?.stringReferenceId ?? -1 }] },
         orderBy: { brand: 'asc' },
         select: {
             id: true,
@@ -49,9 +53,6 @@ export default async function DashboardPage({
         },
     })
 
-    const jobToEdit = Number.isSafeInteger(editId) && editId > 0
-        ? await prisma.racketJob.findFirst({ where: { id: editId, userId }, include: { customer: true } })
-        : null
     const editingJob = jobToEdit ? toEditableJob(jobToEdit, stringReferences, laborPrice) : undefined
 
     return (
@@ -90,9 +91,11 @@ export default async function DashboardPage({
                                 <JobRow key={job.id} job={{
                                     ...job,
                                     createdAt: job.createdAt.toISOString(),
-                                    customer: {
+customer: {
+                                        id: job.customer.id,
                                         firstName: job.customer.firstName,
-                                        sport: job.customer.sport
+                                        lastName: job.customer.lastName,
+                                        sport: job.customer.sport,
                                     }
                                 }} />
                             ))
@@ -106,21 +109,25 @@ export default async function DashboardPage({
 }
 
 function toEditableJob(
-    job: { id: number; tension: string; racketBrand: string; racketModel: string | null; price: number; stringName: string | null; stringSource: string; customer: { firstName: string; sport: string } },
+    job: { id: number; tension: string; racketBrand: string; racketModel: string | null; price: number; stringName: string | null; stringSource: string; stringReferenceId: number | null; customer: { id: number; firstName: string; lastName: string | null; sport: string } },
     stringReferences: { id: number; brand: string; model: string; gauge: string | null; price: number }[],
     laborPrice: number,
 ): EditableJob {
     const stringSource = job.stringSource === 'player' ? 'player' : 'shop'
-    // Le job ne garde que le nom du cordage : on retrouve la référence par son nom
-    const reference = stringSource === 'shop'
-        ? stringReferences.find((r) => [r.brand, r.model, r.gauge].filter(Boolean).join(' ') === job.stringName)
-        : undefined
+    // Les poses antérieures à stringReferenceId ne gardent que le nom du cordage.
+    const reference = stringSource !== 'shop'
+        ? undefined
+        : job.stringReferenceId !== null
+            ? stringReferences.find((r) => r.id === job.stringReferenceId)
+            : stringReferences.find((r) => [r.brand, r.model, r.gauge].filter(Boolean).join(' ') === job.stringName)
     const canDeriveDiscount = stringSource === 'player' || reference !== undefined
     const standardPrice = laborPrice + (reference?.price ?? 0)
 
     return {
         id: job.id,
+        customerId: job.customer.id,
         firstName: job.customer.firstName,
+        lastName: job.customer.lastName,
         sport: job.customer.sport,
         racketBrand: job.racketBrand,
         racketModel: job.racketModel,

@@ -25,7 +25,8 @@ export async function getCurrentUser() {
         select: { id: true, username: true, email: true, role: true, laborPrice: true },
     })
 
-    if (!user) redirect('/login')
+    // Compte supprimé depuis un autre appareil : le proxy efface ce jeton orphelin.
+    if (!user) redirect('/login?expired=1')
     return user
 }
 

@@ -7,6 +7,7 @@ import { updateProfileSettings } from '@/app/settings/actions'
 import { Button } from '@/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/card'
 import { Input } from '@/components/input'
+import { onFormSubmit } from '@/lib/utils'
 
 export function ProfileSettingsForm({ username, email }: { username: string; email: string }) {
     const { update: updateSession } = useSession()
@@ -19,11 +20,15 @@ export function ProfileSettingsForm({ username, email }: { username: string; ema
         setSuccess('')
         setSubmitting(true)
         try {
-            await updateProfileSettings(formData)
+            const result = await updateProfileSettings(formData)
+            if (!result.ok) {
+                setError(result.error)
+                return
+            }
             await updateSession()
             setSuccess('Profil enregistré.')
-        } catch (submissionError) {
-            setError(submissionError instanceof Error ? submissionError.message : 'Impossible d’enregistrer le profil')
+        } catch {
+            setError('Impossible d’enregistrer le profil. Réessayez.')
         } finally {
             setSubmitting(false)
         }
@@ -39,7 +44,7 @@ export function ProfileSettingsForm({ username, email }: { username: string; ema
                     </CardTitle>
                 </CardHeader>
                 <CardContent className="p-5 sm:p-6">
-                    <form action={handleSubmit} className="space-y-5">
+                    <form onSubmit={onFormSubmit(handleSubmit)} className="space-y-5">
                         <div className="space-y-2">
                             <label htmlFor="profile-username" className="block text-sm font-semibold text-ink dark:text-white">Nom d’utilisateur</label>
                             <div className="relative">

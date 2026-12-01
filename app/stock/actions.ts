@@ -4,6 +4,7 @@ import { db as prisma } from '@/lib/db'
 import { requireRole } from '@/lib/auth'
 import { revalidatePath } from 'next/cache'
 import { parseStringReferenceInput } from '@/lib/domain'
+import { ActionError, runAction } from '@/lib/action-result'
 
 export async function getStringReferences() {
     const { id: userId } = await requireRole('stringer')
@@ -27,59 +28,54 @@ export async function getStringReferences() {
 
 export async function createStringReference(formData: FormData) {
     const { id: userId } = await requireRole('stringer')
-    const parsed = parseStringReferenceInput(formData)
-    if (!parsed.ok) throw new Error(parsed.error)
 
-    await prisma.stringReference.create({
-        data: {
-            userId,
-            ...parsed.data,
-        }
+    return runAction(async () => {
+        const parsed = parseStringReferenceInput(formData)
+        if (!parsed.ok) throw new ActionError(parsed.error)
+
+        await prisma.stringReference.create({
+            data: {
+                userId,
+                ...parsed.data,
+            }
+        })
+
+        revalidateStock()
     })
-
-    revalidatePath('/stock')
-    revalidatePath('/') // For the new job form
 }
 
 export async function updateStringReference(id: number, formData: FormData) {
     const { id: userId } = await requireRole('stringer')
-    if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Référence invalide')
-    const parsed = parseStringReferenceInput(formData)
-    if (!parsed.ok) throw new Error(parsed.error)
 
-    // Verify ownership
-    const existing = await prisma.stringReference.findFirst({
-        where: { id, userId }
+    return runAction(async () => {
+        if (!Number.isSafeInteger(id) || id <= 0) throw new ActionError('Référence invalide')
+        const parsed = parseStringReferenceInput(formData)
+        if (!parsed.ok) throw new ActionError(parsed.error)
+
+        const { count } = await prisma.stringReference.updateMany({
+            where: { id, userId },
+            data: parsed.data,
+        })
+        if (count === 0) throw new ActionError('Référence introuvable')
+
+        revalidateStock()
     })
-
-    if (!existing) throw new Error('Not found or unauthorized')
-
-    await prisma.stringReference.update({
-        where: { id },
-        data: {
-            ...parsed.data,
-        }
-    })
-
-    revalidatePath('/stock')
-    revalidatePath('/')
 }
 
 export async function deleteStringReference(id: number) {
     const { id: userId } = await requireRole('stringer')
-    if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Référence invalide')
 
-    // Verify ownership
-    const existing = await prisma.stringReference.findFirst({
-        where: { id, userId }
+    return runAction(async () => {
+        if (!Number.isSafeInteger(id) || id <= 0) throw new ActionError('Référence invalide')
+
+        const { count } = await prisma.stringReference.deleteMany({ where: { id, userId } })
+        if (count === 0) throw new ActionError('Référence introuvable')
+
+        revalidateStock()
     })
+}
 
-    if (!existing) throw new Error('Not found or unauthorized')
-
-    await prisma.stringReference.delete({
-        where: { id }
-    })
-
+function revalidateStock() {
     revalidatePath('/stock')
-    revalidatePath('/')
+    revalidatePath('/dashboard')
 }

@@ -43,12 +43,35 @@ function parseTension(value: FormDataEntryValue | null): string | null {
         return null
     }
 
-    if (tensions.length === 2 && tensions[0] > tensions[1]) {
-        return null
-    }
-
     return normalized
 }
+export function normalizeName(value: string): string {
+    return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
+}
+
+export function customerDisplayName(customer: { firstName: string; lastName?: string | null }): string {
+    return [customer.firstName, customer.lastName].filter(Boolean).join(' ')
+}
+
+export function customerMatchesSearch(customer: { firstName: string; lastName?: string | null }, search: string): boolean {
+    return normalizeName(customerDisplayName(customer)).includes(normalizeName(search))
+}
+
+// Sans nom de famille saisi, tous les homonymes de prénom correspondent : l'appelant
+// doit alors refuser l'ambiguïté plutôt que fusionner deux clients.
+export function matchingCustomers<T extends { firstName: string; lastName: string | null }>(
+    customers: T[],
+    firstName: string,
+    lastName: string | null,
+): T[] {
+    const first = normalizeName(firstName)
+    const last = lastName ? normalizeName(lastName) : null
+    return customers.filter((customer) =>
+        normalizeName(customer.firstName) === first
+        && (last === null || normalizeName(customer.lastName ?? '') === last),
+    )
+}
+
 export function isUserRole(value: unknown): value is UserRole {
     return typeof value === 'string' && USER_ROLES.includes(value as UserRole)
 }
@@ -108,7 +131,9 @@ export function parseProfileSettingsInput(formData: FormData): ValidationResult<
 }
 
 export function parseJobInput(formData: FormData): ValidationResult<{
+    customerId: number | null
     firstName: string
+    lastName: string | null
     sport: Sport
     racketBrand: string
     racketModel: string | null
@@ -120,6 +145,9 @@ export function parseJobInput(formData: FormData): ValidationResult<{
     stringId: number | null
 }> {
     const firstName = boundedText(formData.get('firstName'), 80)
+    const lastNameValue = formData.get('lastName')
+    const lastName = typeof lastNameValue === 'string' && lastNameValue.trim() ? boundedText(lastNameValue, 80) : null
+    const rawCustomerId = finiteNumber(formData.get('customerId'))
     const sport = formData.get('sport')
     const racketBrand = boundedText(formData.get('racketBrand'), 80)
     const modelValue = formData.get('racketModel')
@@ -136,6 +164,10 @@ export function parseJobInput(formData: FormData): ValidationResult<{
     const rawStringId = finiteNumber(formData.get('stringId'))
 
     if (!firstName) return { ok: false, error: 'Prénom invalide' }
+    if (typeof lastNameValue === 'string' && lastNameValue.trim().length > 80) return { ok: false, error: 'Nom invalide' }
+    if (rawCustomerId !== null && (!Number.isSafeInteger(rawCustomerId) || rawCustomerId <= 0)) {
+        return { ok: false, error: 'Client invalide' }
+    }
     if (typeof sport !== 'string' || !SPORTS.includes(sport as Sport)) {
         return { ok: false, error: 'Sport invalide' }
     }
@@ -158,7 +190,9 @@ export function parseJobInput(formData: FormData): ValidationResult<{
     return {
         ok: true,
         data: {
+            customerId: rawCustomerId,
             firstName,
+            lastName,
             sport: sport as Sport,
             racketBrand,
             racketModel,
@@ -268,10 +302,6 @@ export function parseStringReferenceInput(formData: FormData): ValidationResult<
     }
 }
 
-export function balanceAdjustmentForPaidToggle(price: number, currentlyPaid: boolean): number {
-    return currentlyPaid ? price : -price
-}
-
 export const JOB_STATUS_FIELDS = ['isDone', 'isPaid', 'isReturned'] as const
 export type JobStatusField = (typeof JOB_STATUS_FIELDS)[number]
 
@@ -286,4 +316,49 @@ export function canToggleJobStatus(
     if (field === 'isReturned' && !job.isReturned) return job.isDone
     if (field === 'isDone' && job.isDone && job.isReturned) return false
     return true
+}
+
+export function parseCustomerInput(formData: FormData): ValidationResult<{
+    firstName: string
+    lastName: string | null
+    phone: string | null
+    email: string | null
+    sport: Sport
+}> {
+    const optional = (name: string, maximum: number) => {
+        const value = formData.get(name)
+        return typeof value === 'string' && value.trim() ? value.trim().slice(0, maximum) : null
+    }
+    const firstName = boundedText(formData.get('firstName'), 80)
+    const lastName = optional('lastName', 80)
+    const phone = optional('phone', 30)
+    const email = optional('email', 254)?.toLowerCase() ?? null
+    const sport = formData.get('sport')
+
+    if (!firstName) return { ok: false, error: 'Prénom invalide' }
+    if (phone && !/^\+?[\d\s.()-]{6,30}$/.test(phone)) return { ok: false, error: 'Numéro de téléphone invalide' }
+    if (email && !isValidEmail(email)) return { ok: false, error: 'Adresse e-mail invalide' }
+    if (typeof sport !== 'string' || !SPORTS.includes(sport as Sport)) return { ok: false, error: 'Sport invalide' }
+
+    return { ok: true, data: { firstName, lastName, phone, email, sport: sport as Sport } }
+}
+
+export function parsePasswordChangeInput(formData: FormData): ValidationResult<{
+    currentPassword: string
+    newPassword: string
+}> {
+    const currentPassword = formData.get('currentPassword')
+    const newPassword = formData.get('newPassword')
+    const confirmation = formData.get('confirmPassword')
+
+    if (typeof currentPassword !== 'string' || !currentPassword) {
+        return { ok: false, error: 'Saisissez votre mot de passe actuel' }
+    }
+    if (typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > 128) {
+        return { ok: false, error: 'Le nouveau mot de passe doit contenir entre 8 et 128 caractères' }
+    }
+    if (newPassword !== confirmation) {
+        return { ok: false, error: 'Les deux nouveaux mots de passe ne correspondent pas' }
+    }
+    return { ok: true, data: { currentPassword, newPassword } }
 }

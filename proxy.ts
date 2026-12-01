@@ -2,20 +2,15 @@ import { getToken } from 'next-auth/jwt'
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { destinationForRole } from '@/lib/domain'
-import { FixedWindowRateLimiter } from '@/lib/rate-limit'
+import { FixedWindowRateLimiter, clientIdentifier } from '@/lib/rate-limit'
 
-const stringerPaths = ['/dashboard', '/stock', '/stats', '/settings']
+const stringerPaths = ['/dashboard', '/clients', '/stock', '/stats', '/settings']
 const globalForRateLimit = globalThis as unknown as {
     cordageAuthRateLimiter?: FixedWindowRateLimiter
 }
 const authRateLimiter = globalForRateLimit.cordageAuthRateLimiter
     ?? new FixedWindowRateLimiter(10, 15 * 60 * 1_000)
 globalForRateLimit.cordageAuthRateLimiter = authRateLimiter
-
-function clientIdentifier(request: NextRequest): string {
-    const forwardedFor = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-    return forwardedFor || request.headers.get('x-real-ip') || 'unknown-client'
-}
 
 export async function proxy(request: NextRequest) {
     const pathname = request.nextUrl.pathname
@@ -24,7 +19,7 @@ export async function proxy(request: NextRequest) {
         && (pathname === '/api/auth/register' || pathname === '/api/auth/callback/credentials')
 
     if (isAuthenticationAttempt) {
-        const result = authRateLimiter.check(clientIdentifier(request))
+        const result = authRateLimiter.check(clientIdentifier(request.headers))
         if (!result.allowed) {
             return NextResponse.json(
                 { error: 'Trop de tentatives. Réessayez dans quelques minutes.' },
@@ -64,7 +59,8 @@ export async function proxy(request: NextRequest) {
         return NextResponse.redirect(new URL('/login?role=stringer', request.url))
     }
 
-    if (token && token.role !== 'stringer' && (pathname === '/login' || pathname === '/register')) {
+    const isOrphanedSession = pathname === '/login' && request.nextUrl.searchParams.has('expired')
+    if (token && (isOrphanedSession || (token.role !== 'stringer' && (pathname === '/login' || pathname === '/register')))) {
         const response = NextResponse.next()
         response.cookies.delete('next-auth.session-token')
         response.cookies.delete('__Secure-next-auth.session-token')
@@ -88,6 +84,7 @@ export async function proxy(request: NextRequest) {
 export const config = {
     matcher: [
         '/dashboard/:path*',
+        '/clients/:path*',
         '/stock/:path*',
         '/stats/:path*',
         '/settings/:path*',

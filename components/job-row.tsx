@@ -6,14 +6,16 @@ import { Hammer, Euro, CheckCircle2, Clock, PackageCheck, UserRound, Pencil } fr
 import Link from 'next/link'
 import { DeleteJobButton } from '@/components/delete-job-button'
 import { cn } from "../lib/utils"
-import { canToggleJobStatus, type JobStatusField } from '@/lib/domain'
-import { useTransition } from 'react'
+import { canToggleJobStatus, customerDisplayName, type JobStatusField } from '@/lib/domain'
+import { useState, useTransition } from 'react'
 
 interface JobRowProps {
     job: {
         id: number
         customer: {
+            id: number
             firstName: string
+            lastName: string | null
             sport: string
         }
         tension: string
@@ -31,6 +33,7 @@ interface JobRowProps {
 
 export function JobRow({ job }: JobRowProps) {
     const [isPending, startTransition] = useTransition()
+    const [error, setError] = useState('')
     // Calculate progress
     const steps = [job.isDone, job.isPaid, job.isReturned]
     const completedSteps = steps.filter(Boolean).length
@@ -40,7 +43,15 @@ export function JobRow({ job }: JobRowProps) {
     const canToggleReturned = canToggleJobStatus(job, 'isReturned')
 
     const toggle = (field: JobStatusField) => {
-        startTransition(() => toggleJobStatus(job.id, field))
+        setError('')
+        startTransition(async () => {
+            try {
+                const result = await toggleJobStatus(job.id, field)
+                if (!result.ok) setError(result.error)
+            } catch {
+                setError('Mise à jour impossible. Réessayez.')
+            }
+        })
     }
 
     return (
@@ -55,7 +66,9 @@ export function JobRow({ job }: JobRowProps) {
                 <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                         <h3 className="font-display text-xl font-bold uppercase tracking-tight text-ink dark:text-white">
-                            {job.customer.firstName}
+                            <Link href={`/clients/${job.customer.id}`} className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acid">
+                                {customerDisplayName(job.customer)}
+                            </Link>
                         </h3>
                         <Link
                             href={`/dashboard?edit=${job.id}`}
@@ -66,7 +79,7 @@ export function JobRow({ job }: JobRowProps) {
                         >
                             <Pencil className="h-3.5 w-3.5" />
                         </Link>
-                        <DeleteJobButton jobId={job.id} />
+                        <DeleteJobButton jobId={job.id} onError={setError} />
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                         <span className="font-bold uppercase tracking-wide text-ink dark:text-stone-200">{job.customer.sport}</span>
@@ -97,6 +110,7 @@ export function JobRow({ job }: JobRowProps) {
                     <div className="mt-3 flex max-w-40 gap-1" aria-hidden="true">
                         {steps.map((complete, index) => <span key={index} className={cn('h-1 flex-1 transition-colors duration-300', complete ? 'bg-acid' : 'bg-ink/10 dark:bg-white/10')} />)}
                     </div>
+                    {error && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{error}</p>}
                 </div>
             </div>
 

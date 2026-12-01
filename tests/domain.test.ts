@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
-    balanceAdjustmentForPaidToggle,
     calculateJobPrice,
     canToggleJobStatus,
     destinationForRole,
@@ -164,7 +163,9 @@ test('job input returns bounded numeric values for a valid form', () => {
     assert.deepEqual(result, {
         ok: true,
         data: {
+            customerId: null,
             firstName: 'Alice',
+            lastName: null,
             sport: 'Badminton',
             racketBrand: 'Yonex',
             racketModel: null,
@@ -253,11 +254,6 @@ test('string reference input requires a positive finite price', () => {
     }))
 
     assert.deepEqual(result, { ok: false, error: 'Prix invalide' })
-})
-
-test('paid status transitions adjust the balance in opposite directions', () => {
-    assert.equal(balanceAdjustmentForPaidToggle(25, false), -25)
-    assert.equal(balanceAdjustmentForPaidToggle(25, true), 25)
 })
 
 test('a racket cannot be returned before the stringing is done', () => {

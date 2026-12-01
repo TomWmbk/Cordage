@@ -31,9 +31,12 @@ export class FixedWindowRateLimiter {
 
         if (!bucket || now >= bucket.resetAt) {
             this.prune(now)
-            if (this.buckets.size >= this.maxKeys && !this.buckets.has(key)) {
-                return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil(this.windowMs / 1_000)) }
+            // Mémoire pleine : on oublie le client le plus ancien plutôt que de bloquer tout le monde.
+            if (!bucket && this.buckets.size >= this.maxKeys) {
+                const oldestKey = this.buckets.keys().next().value
+                if (oldestKey !== undefined) this.buckets.delete(oldestKey)
             }
+            this.buckets.delete(key)
             this.buckets.set(key, { count: 1, resetAt: now + this.windowMs })
             return { allowed: true, retryAfterSeconds: 0 }
         }
@@ -54,4 +57,11 @@ export class FixedWindowRateLimiter {
             if (now >= bucket.resetAt) this.buckets.delete(key)
         }
     }
+}
+
+// Le reverse proxy ajoute l'adresse réelle à la fin de X-Forwarded-For ; le début de
+// l'en-tête vient du client et peut être falsifié pour contourner la limite.
+export function clientIdentifier(headers: Headers): string {
+    const forwardedFor = headers.get('x-forwarded-for')?.split(',').at(-1)?.trim()
+    return forwardedFor || headers.get('x-real-ip') || 'unknown-client'
 }
