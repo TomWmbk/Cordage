@@ -25,7 +25,7 @@ export async function updatePlayerProfile(formData: FormData) {
         const parsed = parsePlayerProfileInput(formData)
         if (!parsed.ok) throw new ActionError(parsed.error)
 
-        const conflict = await db.user.findFirst({ where: { id: { not: playerId }, email: parsed.data.email }, select: { id: true } })
+        const conflict = await db.user.findFirst({ where: { id: { not: playerId }, role: 'player', email: parsed.data.email }, select: { id: true } })
         if (conflict) throw new ActionError('Cette adresse e-mail est déjà utilisée')
 
         await db.user.update({ where: { id: playerId }, data: parsed.data })

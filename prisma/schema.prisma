@@ -39,12 +39,12 @@ model Customer {
 
 model User {
   id        Int      @id @default(autoincrement())
-  username  String   @unique
+  username  String
   referenceCode String? // 4 chiffres : la référence publique est username#code
   firstName String?
   lastName  String?
   phone     String?
-  email     String?  @unique
+  email     String?
   password  String   // Hashed password
   role      String   @default("stringer") // "stringer" or "player"
   laborPrice Float   @default(10)
@@ -59,6 +59,11 @@ model User {
   stringerLinkRequests LinkRequest[] @relation("StringerLinkRequests")
   playerLinkRequests LinkRequest[] @relation("PlayerLinkRequests")
   stringingRequests StringingRequest[]
+
+  // Une même personne peut avoir un compte cordeur et un compte client
+  // avec le même identifiant : l'onglet de connexion choisit le compte.
+  @@unique([username, role])
+  @@unique([email, role])
 }
 
 model RacketJob {

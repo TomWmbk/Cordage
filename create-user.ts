@@ -12,8 +12,8 @@ async function main() {
     }
 
     // Check if user already exists
-    const existingUser = await db.user.findUnique({
-        where: { username }
+    const existingUser = await db.user.findFirst({
+        where: { username, role: 'stringer' }
     })
 
     if (existingUser) {

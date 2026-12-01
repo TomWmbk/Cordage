@@ -98,6 +98,16 @@ export function destinationForRole(role: unknown): '/dashboard' | '/player' | '/
     return '/login'
 }
 
+// Un identifiant avec @ est d'abord cherché comme e-mail : un nom d'utilisateur égal à
+// l'e-mail d'un autre compte ne peut donc pas intercepter sa connexion.
+export function loginLookups(identifier: string, role?: UserRole): ({ email: string; role?: UserRole } | { username: string; role?: UserRole })[] {
+    const value = identifier.trim().toLowerCase()
+    const scope = role ? { role } : {}
+    return value.includes('@')
+        ? [{ email: value, ...scope }, { username: value, ...scope }]
+        : [{ username: value, ...scope }]
+}
+
 // Référence publique d'un compte (cordeur ou client) : username#1234
 export function formatUserReference(user: { username: string; referenceCode: string | null }): string | null {
     return user.referenceCode ? `${user.username}#${user.referenceCode}` : null

@@ -21,7 +21,7 @@ function LoginForm({ role }: { role: AccountRole }) {
 
     const [submitted, setSubmitted] = useState(false)
     const success = submitted ? '' : searchParams.get('registered') === 'true'
-        ? 'Compte créé. Votre atelier est prêt.'
+        ? (role === 'player' ? 'Compte créé. Connectez-vous pour accéder à votre espace.' : 'Compte créé. Votre atelier est prêt.')
         : searchParams.has('expired') ? 'Votre session a expiré ou ce compte n’existe plus. Reconnectez-vous.' : ''
 
     const handleSubmit = async (event: React.FormEvent) => {
@@ -31,8 +31,14 @@ function LoginForm({ role }: { role: AccountRole }) {
         setLoading(true)
 
         try {
-            const result = await signIn('credentials', { username, password, redirect: false })
-            if (result?.error) setError('Nom d’utilisateur ou mot de passe incorrect.')
+            const result = await signIn('credentials', { username, password, role, redirect: false })
+            if (result?.error === 'RATE_LIMITED') {
+                setError('Trop de tentatives. Réessayez dans quelques minutes.')
+            } else if (result?.error === 'WRONG_ROLE') {
+                setError(role === 'player'
+                    ? 'Ce compte est un compte cordeur : connectez-vous dans l’onglet Cordeur.'
+                    : 'Ce compte est un compte client : connectez-vous dans l’onglet Client.')
+            } else if (result?.error) setError('Identifiant ou mot de passe incorrect.')
             else if (result?.ok) {
                 router.replace(role === 'player' ? '/player' : '/dashboard')
                 router.refresh()
@@ -47,10 +53,10 @@ function LoginForm({ role }: { role: AccountRole }) {
     return (
         <CredentialForm onSubmit={handleSubmit}>
             <div>
-                <label htmlFor="login-username" className="mb-2 block text-sm font-semibold">Nom d’utilisateur</label>
+                <label htmlFor="login-username" className="mb-2 block text-sm font-semibold">Nom d’utilisateur ou e-mail</label>
                 <div className="relative">
                     <UserRound className="absolute left-3 top-3.5 h-4 w-4 text-muted" aria-hidden="true" />
-                    <Input id="login-username" name="username" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Votre identifiant" className="pl-10" required />
+                    <Input id="login-username" name="username" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Identifiant ou adresse e-mail" className="pl-10" required />
                 </div>
             </div>
             <div>

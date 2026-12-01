@@ -71,14 +71,14 @@ export default function RegisterPage({ role }: { role: AccountRole }) {
                     <label htmlFor="register-username" className="mb-2 block text-sm font-semibold">Nom d’utilisateur</label>
                     <div className="relative">
                         <UserRound className="absolute left-3 top-3.5 h-4 w-4 text-muted" aria-hidden="true" />
-                        <Input id="register-username" name="username" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder={role === 'player' ? 'Votre identifiant' : 'Nom de l’atelier ou identifiant'} className="pl-10" required minLength={3} maxLength={50} />
+                        <Input id="register-username" name="username" autoComplete="nickname" value={username} onChange={(event) => setUsername(event.target.value)} placeholder={role === 'player' ? 'Votre identifiant' : 'Nom de l’atelier ou identifiant'} className="pl-10" required minLength={3} maxLength={50} />
                     </div>
                 </div>
                 <div>
                     <label htmlFor="register-email" className="mb-2 block text-sm font-semibold">Adresse e-mail</label>
                     <div className="relative">
                         <Mail className="absolute left-3 top-3.5 h-4 w-4 text-muted" aria-hidden="true" />
-                        <Input id="register-email" name="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder={role === 'player' ? 'vous@exemple.fr' : 'contact@atelier.fr'} className="pl-10" required maxLength={254} />
+                        <Input id="register-email" name="email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} placeholder={role === 'player' ? 'vous@exemple.fr' : 'contact@atelier.fr'} className="pl-10" required maxLength={254} />
                     </div>
                 </div>
                 <div className="grid gap-5 sm:grid-cols-2">

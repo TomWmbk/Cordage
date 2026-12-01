@@ -5,28 +5,43 @@ import { destinationForRole } from '@/lib/domain'
 import { FixedWindowRateLimiter, clientIdentifier } from '@/lib/rate-limit'
 
 const stringerPaths = ['/dashboard', '/clients', '/demandes', '/stock', '/stats', '/settings']
+const WINDOW_MS = 15 * 60 * 1_000
 const globalForRateLimit = globalThis as unknown as {
-    cordageAuthRateLimiter?: FixedWindowRateLimiter
+    cordageRateLimiters?: { perAccount: FixedWindowRateLimiter; perAddress: FixedWindowRateLimiter }
 }
-const authRateLimiter = globalForRateLimit.cordageAuthRateLimiter
-    ?? new FixedWindowRateLimiter(10, 15 * 60 * 1_000)
-globalForRateLimit.cordageAuthRateLimiter = authRateLimiter
+// Par compte : bloque l'essai de mots de passe sur un compte. Par adresse, plus large :
+// un club ou un réseau mobile partage souvent la même adresse entre de nombreux clients.
+const rateLimiters = globalForRateLimit.cordageRateLimiters ?? {
+    perAccount: new FixedWindowRateLimiter(10, WINDOW_MS),
+    perAddress: new FixedWindowRateLimiter(50, WINDOW_MS),
+}
+globalForRateLimit.cordageRateLimiters = rateLimiters
+
+async function loginIdentifier(request: NextRequest): Promise<string> {
+    const form = await request.clone().formData().catch(() => null)
+    const value = form?.get('username')
+    return typeof value === 'string' ? value.trim().toLowerCase().slice(0, 254) : ''
+}
 
 export async function proxy(request: NextRequest) {
     const pathname = request.nextUrl.pathname
-    const isAuthenticationAttempt = request.method === 'POST'
-        && (pathname === '/api/auth/register' || pathname === '/api/auth/callback/credentials')
+    const isRegistration = request.method === 'POST' && pathname === '/api/auth/register'
+    const isLogin = request.method === 'POST' && pathname === '/api/auth/callback/credentials'
 
-    if (isAuthenticationAttempt) {
-        const result = authRateLimiter.check(clientIdentifier(request.headers))
-        if (!result.allowed) {
+    if (isRegistration || isLogin) {
+        const address = clientIdentifier(request.headers)
+        const accountKey = isLogin ? `login:${address}:${await loginIdentifier(request)}` : `register:${address}`
+        const results = [rateLimiters.perAccount.check(accountKey), rateLimiters.perAddress.check(address)]
+        const blocked = results.find((result) => !result.allowed)
+        if (blocked) {
+            // `url` porte l'erreur sous la forme que signIn() de NextAuth sait lire.
             return NextResponse.json(
-                { error: 'Trop de tentatives. Réessayez dans quelques minutes.' },
+                { error: 'Trop de tentatives. Réessayez dans quelques minutes.', url: new URL('/login?error=RATE_LIMITED', request.url).toString() },
                 {
                     status: 429,
                     headers: {
                         'Cache-Control': 'no-store',
-                        'Retry-After': String(result.retryAfterSeconds),
+                        'Retry-After': String(blocked.retryAfterSeconds),
                     },
                 },
             )

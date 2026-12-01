@@ -18,7 +18,7 @@ export async function POST(request: Request) {
 
         // Vérifier si l'utilisateur existe déjà
         const existingUser = await db.user.findFirst({
-            where: { OR: [{ username }, { email }] },
+            where: { role, OR: [{ username }, { email }] },
             select: { username: true, email: true },
         })
 

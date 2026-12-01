@@ -48,6 +48,7 @@ export async function updateProfileSettings(formData: FormData) {
         const conflict = await db.user.findFirst({
             where: {
                 id: { not: userId },
+                role: 'stringer',
                 OR: [{ username: parsed.data.username }, { email: parsed.data.email }],
             },
             select: { username: true, email: true },

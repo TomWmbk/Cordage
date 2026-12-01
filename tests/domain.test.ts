@@ -7,6 +7,7 @@ import {
     destinationForRole,
     getJobStatusWhere,
     isJobStatusField,
+    loginLookups,
     parseJobInput,
     parsePricingSettingsInput,
     parseProfileSettingsInput,
@@ -274,4 +275,10 @@ test('job status fields are runtime allowlisted at the server boundary', () => {
     assert.equal(isJobStatusField('isReturned'), true)
     assert.equal(isJobStatusField('userId'), false)
     assert.equal(isJobStatusField(undefined), false)
+})
+
+test('login accepts a username or an e-mail, the e-mail being tried first when it contains @', () => {
+    assert.deepEqual(loginLookups('  Alice '), [{ username: 'alice' }])
+    assert.deepEqual(loginLookups(' Alice@Example.COM '), [{ email: 'alice@example.com' }, { username: 'alice@example.com' }])
+    assert.deepEqual(loginLookups('alice@example.com', 'player'), [{ email: 'alice@example.com', role: 'player' }, { username: 'alice@example.com', role: 'player' }])
 })

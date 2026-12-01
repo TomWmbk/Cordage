@@ -64,7 +64,7 @@ export function ProfileSettingsForm({ username, email, reference }: { username: 
                             <label htmlFor="profile-username" className="block text-sm font-semibold text-ink dark:text-white">Nom d’utilisateur</label>
                             <div className="relative">
                                 <UserRound className="absolute left-3 top-3.5 h-4 w-4 text-muted" aria-hidden="true" />
-                                <Input id="profile-username" name="username" autoComplete="username" defaultValue={username} minLength={3} maxLength={50} className="pl-10" required />
+                                <Input id="profile-username" name="username" autoComplete="nickname" defaultValue={username} minLength={3} maxLength={50} className="pl-10" required />
                             </div>
                             <p className="text-xs text-muted">Utilisé pour vous connecter et affiché dans l’application.</p>
                         </div>
