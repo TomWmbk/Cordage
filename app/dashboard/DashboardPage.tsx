@@ -6,6 +6,7 @@ import { pageStyles } from '@/lib/styles'
 import { requireRole } from '@/lib/auth'
 import { getRacketBrands } from '@/lib/racket-brands'
 import { PageIntro } from '@/components/page-intro'
+import Link from 'next/link'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,6 +35,12 @@ export default async function DashboardPage({
         }
     })
 
+    const [pendingStringing, pendingLinks] = await Promise.all([
+        prisma.stringingRequest.count({ where: { stringerId: userId, status: 'pending' } }),
+        prisma.linkRequest.count({ where: { stringerId: userId, initiatedBy: 'player' } }),
+    ])
+    const pendingRequests = pendingStringing + pendingLinks
+
     const jobToEdit = Number.isSafeInteger(editId) && editId > 0
         ? await prisma.racketJob.findFirst({ where: { id: editId, userId }, include: { customer: { select: { id: true, firstName: true, lastName: true, phone: true, sport: true } } } })
         : null
@@ -58,6 +65,12 @@ export default async function DashboardPage({
             <Header />
 
             <main className={pageStyles.container}>
+                {pendingRequests > 0 && (
+                    <Link href="/demandes" className="mb-6 flex items-center justify-between gap-3 border-l-2 border-acid bg-acid/12 px-4 py-3 text-sm font-semibold text-ink hover:bg-acid/20 dark:text-white">
+                        <span>{pendingRequests === 1 ? '1 demande client en attente' : `${pendingRequests} demandes clients en attente`}</span>
+                        <span aria-hidden="true">Voir →</span>
+                    </Link>
+                )}
                 <PageIntro
                     eyebrow="File active"
                     title="Plan de travail"

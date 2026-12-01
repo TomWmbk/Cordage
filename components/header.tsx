@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { BarChart3, LayoutDashboard, Menu, Package, Settings, Users, X } from 'lucide-react'
+import { BarChart3, Inbox, LayoutDashboard, Menu, Package, Send, Settings, UserRound, Users, X } from 'lucide-react'
 import { useSession } from 'next-auth/react'
 import { ThemeToggle } from './theme-toggle'
 import { AccountMenu } from './account-menu'
@@ -13,16 +13,23 @@ import { BrandLockup } from './brand-mark'
 const stringerLinks = [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/clients', label: 'Clients', icon: Users },
+    { href: '/demandes', label: 'Demandes', icon: Inbox },
     { href: '/stock', label: 'Stock', icon: Package },
     { href: '/stats', label: 'Stats', icon: BarChart3 },
     { href: '/settings', label: 'Paramètres', icon: Settings },
+]
+
+const playerLinks = [
+    { href: '/player', label: 'Mon espace', icon: UserRound },
+    { href: '/player/demande', label: 'Demander un cordage', icon: Send },
 ]
 
 export function Header() {
     const { data: session } = useSession()
     const pathname = usePathname()
     const [menuOpen, setMenuOpen] = useState(false)
-    const links = session?.user?.role === 'stringer' ? stringerLinks : []
+    const role = session?.user?.role
+    const links = role === 'stringer' ? stringerLinks : role === 'player' ? playerLinks : []
 
     return (
         <header className="sticky top-0 z-50 border-b border-ink/10 bg-canvas/92 backdrop-blur-xl dark:border-white/10">
@@ -54,7 +61,7 @@ export function Header() {
                 <div className="flex shrink-0 items-center gap-2">
                     <ThemeToggle />
                     {session && (
-                        <AccountMenu username={session.user?.name || 'Mon compte'} />
+                        <AccountMenu username={session.user?.name || 'Mon compte'} isPlayer={role === 'player'} />
                     )}
                     {links.length > 0 && (
                         <button
@@ -99,5 +106,6 @@ export function Header() {
 }
 
 function isActive(pathname: string, href: string) {
-    return pathname === href || pathname.startsWith(`${href}/`)
+    // « Mon espace » (/player) ne reste pas actif sur ses sous-pages.
+    return pathname === href || (href !== '/player' && pathname.startsWith(`${href}/`))
 }

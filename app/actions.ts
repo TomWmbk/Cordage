@@ -6,7 +6,8 @@ import { requireRole } from '@/lib/auth'
 import { ActionError, runAction } from '@/lib/action-result'
 import { sendMail } from '@/lib/mailer'
 import { racketReadyEmail } from '@/lib/notifications'
-import { calculateJobPrice, canToggleJobStatus, customerDisplayName, customerMatchesSearch, isJobStatusField, matchingCustomers, parseJobInput } from '@/lib/domain'
+import { pricedJob, type Transaction } from '@/lib/jobs'
+import { canToggleJobStatus, customerDisplayName, customerMatchesSearch, isJobStatusField, matchingCustomers, parseJobInput } from '@/lib/domain'
 
 export async function getCustomers(query: string) {
     const normalizedInput = query.trim().slice(0, 80)
@@ -32,36 +33,7 @@ export async function getCustomers(query: string) {
         .slice(0, 5)
 }
 
-type Transaction = Parameters<Parameters<typeof prisma.$transaction>[0]>[0]
 type JobInput = Extract<ReturnType<typeof parseJobInput>, { ok: true }>['data']
-
-async function pricedJob(transaction: Transaction, userId: number, laborPrice: number, input: JobInput, currentReferenceId: number | null = null) {
-    const { stringSource, stringId, playerStringName, discount } = input
-    // Une pose existante peut garder son cordage même s'il n'est plus en stock.
-    const selectedString = stringSource === 'player' || stringId === null
-        ? null
-        : await transaction.stringReference.findFirst({
-            where: { id: stringId, userId, ...(stringId === currentReferenceId ? {} : { isInStock: true }) },
-            select: { brand: true, model: true, gauge: true, price: true, reelCost: true, jobsPerReel: true },
-        })
-
-    if (stringSource === 'shop' && !selectedString) throw new ActionError('Ce cordage n’est plus disponible : choisissez-en un autre')
-
-    const stringName = stringSource === 'player'
-        ? playerStringName || 'Bobine du joueur'
-        : selectedString
-            ? [selectedString.brand, selectedString.model, selectedString.gauge].filter(Boolean).join(' ')
-            : null
-    const pricing = { laborPrice, stringPrice: selectedString?.price ?? null, stringSource }
-
-    return {
-        stringName,
-        materialCost: stringSource === 'player' ? 0 : selectedString?.reelCost != null && selectedString.jobsPerReel ? selectedString.reelCost / selectedString.jobsPerReel : null,
-        stringReferenceId: stringSource === 'shop' ? stringId : null,
-        standardPrice: calculateJobPrice({ ...pricing, discount: 0 }),
-        price: calculateJobPrice({ ...pricing, discount }),
-    }
-}
 
 async function resolveCustomer(transaction: Transaction, userId: number, input: JobInput, standardPrice: number) {
     const { customerId, firstName, lastName, sport, tension } = input
@@ -200,7 +172,7 @@ export async function toggleJobStatus(jobId: number, field: unknown) {
 
         const job = await prisma.racketJob.findFirst({
             where: { id: jobId, userId },
-            include: { customer: { select: { firstName: true, email: true } } },
+            include: { customer: { select: { firstName: true, email: true, player: { select: { email: true } } } } },
         })
         if (!job) throw new ActionError('Cordage introuvable')
         if (!canToggleJobStatus(job, field)) {
@@ -214,7 +186,7 @@ export async function toggleJobStatus(jobId: number, field: unknown) {
         })
 
         const notification = field === 'isDone' && !job.isDone
-            ? await notifyRacketReady(userId, job, job.customer, stringer)
+            ? await notifyRacketReady(userId, job, { firstName: job.customer.firstName, email: job.customer.email ?? job.customer.player?.email ?? null }, stringer)
             : 'none'
 
         revalidateJobs()

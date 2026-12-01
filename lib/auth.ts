@@ -22,7 +22,7 @@ export async function getCurrentUser() {
 
     const user = await db.user.findUnique({
         where: { id: userId },
-        select: { id: true, username: true, email: true, role: true, laborPrice: true, referenceCode: true },
+        select: { id: true, username: true, email: true, role: true, laborPrice: true, referenceCode: true, firstName: true, lastName: true, phone: true },
     })
 
     // Compte supprimé depuis un autre appareil : le proxy efface ce jeton orphelin.

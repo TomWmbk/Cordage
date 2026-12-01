@@ -15,7 +15,10 @@ datasource db {
 model Customer {
   id             Int         @id @default(autoincrement())
   userId         Int
-  user           User        @relation(fields: [userId], references: [id])
+  user           User        @relation("StringerCustomers", fields: [userId], references: [id])
+  // Compte client lié à cette fiche, une fiche par cordeur et par client
+  playerId       Int?
+  player         User?       @relation("PlayerCustomers", fields: [playerId], references: [id], onDelete: SetNull)
   firstName      String
   lastName       String?
   phone          String?
@@ -26,7 +29,10 @@ model Customer {
   createdAt      DateTime    @default(now())
   
   jobs           RacketJob[]
+  linkRequests   LinkRequest[]
+  stringingRequests StringingRequest[]
 
+  @@unique([userId, playerId])
   @@index([firstName])
   @@index([userId])
 }
@@ -35,6 +41,9 @@ model User {
   id        Int      @id @default(autoincrement())
   username  String   @unique
   referenceCode String? // 4 chiffres : la référence publique est username#code
+  firstName String?
+  lastName  String?
+  phone     String?
   email     String?  @unique
   password  String   // Hashed password
   role      String   @default("stringer") // "stringer" or "player"
@@ -43,9 +52,13 @@ model User {
   createdAt DateTime @default(now())
   
   // Multi-tenant relations
-  customers  Customer[]
+  customers  Customer[] @relation("StringerCustomers")
+  playerCustomers Customer[] @relation("PlayerCustomers")
   racketJobs RacketJob[]
   stringReferences StringReference[]
+  stringerLinkRequests LinkRequest[] @relation("StringerLinkRequests")
+  playerLinkRequests LinkRequest[] @relation("PlayerLinkRequests")
+  stringingRequests StringingRequest[]
 }
 
 model RacketJob {
@@ -103,4 +116,42 @@ model RacketBrand {
   name String
   key String
   @@unique([userId, key])
+}
+
+// Demande de liaison en attente entre un cordeur et un compte client, supprimée une fois
+// acceptée ou refusée. Le cordeur qui invite désigne la fiche à lier (customerId).
+model LinkRequest {
+  id          Int       @id @default(autoincrement())
+  stringerId  Int
+  stringer    User      @relation("StringerLinkRequests", fields: [stringerId], references: [id], onDelete: Cascade)
+  playerId    Int
+  player      User      @relation("PlayerLinkRequests", fields: [playerId], references: [id], onDelete: Cascade)
+  customerId  Int?
+  customer    Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  initiatedBy String    // "player" | "stringer"
+  createdAt   DateTime  @default(now())
+
+  @@unique([stringerId, playerId])
+}
+
+model StringingRequest {
+  id                Int       @id @default(autoincrement())
+  stringerId        Int
+  stringer          User      @relation(fields: [stringerId], references: [id], onDelete: Cascade)
+  customerId        Int
+  customer          Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  sport             String
+  racketBrand       String
+  racketModel       String?
+  tension           String
+  stringSource      String    // "shop" | "player"
+  stringReferenceId Int?
+  playerStringName  String?
+  message           String?
+  status            String    @default("pending") // pending | accepted | declined | cancelled
+  jobId             Int?
+  createdAt         DateTime  @default(now())
+
+  @@index([stringerId, status])
+  @@index([customerId])
 }

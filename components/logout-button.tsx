@@ -10,7 +10,7 @@ export function LogoutButton() {
 
     const handleLogout = async () => {
         await signOut({ redirect: false })
-        router.replace('/login?role=stringer')
+        router.replace('/')
         router.refresh()
     }
 

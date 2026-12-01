@@ -14,7 +14,7 @@ export async function POST(request: Request) {
 
         const parsed = parseRegistrationInput(await request.json())
         if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 })
-        const { username, email, password, role } = parsed.data
+        const { username, email, password, role, firstName, lastName } = parsed.data
 
         // Vérifier si l'utilisateur existe déjà
         const existingUser = await db.user.findFirst({
@@ -39,6 +39,8 @@ export async function POST(request: Request) {
                 email,
                 password: hashedPassword,
                 role,
+                firstName,
+                lastName,
                 referenceCode: generateReferenceCode(),
             }
         })

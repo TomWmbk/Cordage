@@ -32,15 +32,14 @@ test('registration rejects roles outside the public role allowlist', () => {
     assert.deepEqual(result, { ok: false, error: 'Rôle invalide' })
 })
 
-test('player registration stays disabled while the player product is hidden', () => {
-    const result = parseRegistrationInput({
-        username: 'alice',
-        email: 'alice@example.com',
-        password: 'mot-de-passe-solide',
-        role: 'player',
-    })
+test('a client account needs a first name so the stringer can recognise them', () => {
+    const base = { username: 'alice', email: 'alice@example.com', password: 'mot-de-passe-solide', role: 'player' }
 
-    assert.deepEqual(result, { ok: false, error: 'Rôle invalide' })
+    assert.deepEqual(parseRegistrationInput(base), { ok: false, error: 'Prénom invalide' })
+    assert.deepEqual(parseRegistrationInput({ ...base, firstName: ' Alice ', lastName: '' }), {
+        ok: true,
+        data: { username: 'alice', email: 'alice@example.com', password: 'mot-de-passe-solide', role: 'player', firstName: 'Alice', lastName: null },
+    })
 })
 
 test('registration trims and normalizes a valid username', () => {
@@ -58,6 +57,8 @@ test('registration trims and normalizes a valid username', () => {
             email: 'alice@example.com',
             password: 'mot-de-passe-solide',
             role: 'stringer',
+            firstName: null,
+            lastName: null,
         },
     })
 })
@@ -92,9 +93,9 @@ test('profile settings normalize username and email', () => {
 })
 
 test('authenticated role alone determines its destination', () => {
-    assert.equal(destinationForRole('player'), '/login?role=stringer')
+    assert.equal(destinationForRole('player'), '/player')
     assert.equal(destinationForRole('stringer'), '/dashboard')
-    assert.equal(destinationForRole('unexpected'), '/login?role=stringer')
+    assert.equal(destinationForRole('unexpected'), '/login')
 })
 
 test('job input rejects negative prices and unsupported sports', () => {

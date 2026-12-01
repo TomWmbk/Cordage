@@ -14,7 +14,7 @@ const labelStyle = 'block text-sm font-semibold text-ink dark:text-white'
 const alertStyle = 'border-l-2 border-red-500 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300'
 const successStyle = 'border-l-2 border-acid bg-acid/12 px-4 py-3 text-sm text-ink dark:text-white'
 
-export function AccountSecurityForm() {
+export function AccountSecurityForm({ isPlayer = false }: { isPlayer?: boolean }) {
     const router = useRouter()
     const [passwordError, setPasswordError] = useState('')
     const [passwordSuccess, setPasswordSuccess] = useState('')
@@ -39,7 +39,7 @@ export function AccountSecurityForm() {
     }
 
     const handleDelete = async (formData: FormData) => {
-        if (!confirm('Supprimer définitivement votre compte, vos clients, vos poses et votre stock ? Cette action est irréversible.')) return
+        if (!confirm(isPlayer ? 'Supprimer définitivement votre compte client ? Cette action est irréversible.' : 'Supprimer définitivement votre compte, vos clients, vos poses et votre stock ? Cette action est irréversible.')) return
         setDeleteError('')
         setPending('delete')
         try {
@@ -98,7 +98,9 @@ export function AccountSecurityForm() {
                         <Trash2 className="h-5 w-5" aria-hidden="true" />
                         Supprimer le compte
                     </h2>
-                    <p className="text-sm text-muted">Supprime votre compte et toutes ses données : clients, poses, stock et marques. Exportez vos poses depuis Stats avant si vous voulez les garder.</p>
+                    <p className="text-sm text-muted">{isPlayer
+                        ? 'Supprime votre compte client et le délie de vos cordeurs. Vos cordeurs gardent l’historique de leurs poses.'
+                        : 'Supprime votre compte et toutes ses données : clients, poses, stock et marques. Exportez vos poses depuis Stats avant si vous voulez les garder.'}</p>
                     <form onSubmit={onFormSubmit(handleDelete)} className="flex flex-col gap-3 sm:flex-row sm:items-end">
                         <div className="flex-1 space-y-2">
                             <label htmlFor="delete-password" className={labelStyle}>Mot de passe</label>

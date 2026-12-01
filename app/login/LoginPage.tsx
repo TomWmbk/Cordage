@@ -9,8 +9,9 @@ import { Input } from '@/components/input'
 import { Button } from '@/components/button'
 import { AuthShell } from '@/components/auth-shell'
 import { CredentialForm } from '@/components/credential-form'
+import { roleTabStyle } from '@/lib/styles'
 
-function LoginForm() {
+function LoginForm({ role }: { role: AccountRole }) {
     const [username, setUsername] = useState('')
     const [password, setPassword] = useState('')
     const [error, setError] = useState('')
@@ -33,7 +34,7 @@ function LoginForm() {
             const result = await signIn('credentials', { username, password, redirect: false })
             if (result?.error) setError('Nom d’utilisateur ou mot de passe incorrect.')
             else if (result?.ok) {
-                router.replace('/dashboard')
+                router.replace(role === 'player' ? '/player' : '/dashboard')
                 router.refresh()
             }
         } catch {
@@ -64,22 +65,32 @@ function LoginForm() {
             {error && <div role="alert" className="border-l-2 border-red-500 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">{error}</div>}
 
             <Button type="submit" disabled={loading} size="lg" className="group w-full justify-between">
-                {loading ? 'Connexion en cours…' : 'Entrer dans l’atelier'}
+                {loading ? 'Connexion en cours…' : role === 'player' ? 'Accéder à mon espace' : 'Entrer dans l’atelier'}
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
             </Button>
             <p className="text-center text-sm text-muted">
                 Première utilisation ?{' '}
-                <Link href="/register" className="font-semibold text-ink underline decoration-acid decoration-2 underline-offset-4 dark:text-white">Créer un compte cordeur</Link>
+                <Link href={`/register?role=${role}`} className="font-semibold text-ink underline decoration-acid decoration-2 underline-offset-4 dark:text-white">{role === 'player' ? 'Créer un compte client' : 'Créer un compte cordeur'}</Link>
             </p>
         </CredentialForm>
     )
 }
 
-export default function LoginPage() {
+export type AccountRole = 'stringer' | 'player'
+
+export default function LoginPage({ role }: { role: AccountRole }) {
+    const copy = role === 'player'
+        ? { eyebrow: 'Accès client', title: 'Vos raquettes.', description: 'Suivez vos raquettes chez votre cordeur et demandez votre prochain cordage.' }
+        : { eyebrow: 'Accès cordeur', title: 'Reprendre la main.', description: 'Retrouvez les poses en cours, les règlements et votre stock en un coup d’œil.' }
+
     return (
-        <AuthShell eyebrow="Accès cordeur" title="Reprendre la main." description="Retrouvez les poses en cours, les règlements et votre stock en un coup d’œil.">
+        <AuthShell {...copy}>
+            <div className="mb-6 grid grid-cols-2 border border-line text-sm font-semibold">
+                <Link href="/login?role=stringer" aria-current={role === 'stringer' ? 'page' : undefined} className={roleTabStyle(role === 'stringer')}>Cordeur</Link>
+                <Link href="/login?role=player" aria-current={role === 'player' ? 'page' : undefined} className={roleTabStyle(role === 'player')}>Client</Link>
+            </div>
             <Suspense fallback={<div className="h-72 animate-pulse bg-ink/5" aria-label="Chargement du formulaire" />}>
-                <LoginForm />
+                <LoginForm role={role} />
             </Suspense>
         </AuthShell>
     )

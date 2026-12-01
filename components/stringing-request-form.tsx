@@ -1,0 +1,150 @@
+'use client'
+
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { PackageCheck, Send, UserRound } from 'lucide-react'
+import { createStringingRequest } from '@/app/player/actions'
+import { Button } from '@/components/button'
+import { Card, CardContent } from '@/components/card'
+import { Input } from '@/components/input'
+import { SPORTS, calculateJobPrice, formatEuros } from '@/lib/domain'
+import { inputStyles } from '@/lib/styles'
+import { cn, onFormSubmit } from '@/lib/utils'
+
+type Stringer = {
+    id: number
+    name: string
+    laborPrice: number
+    strings: { id: number; brand: string; model: string; gauge: string | null; price: number }[]
+    brands: string[]
+    sport: string
+    defaultTension: string | null
+}
+
+const labelStyle = 'mb-2 block text-xs font-bold uppercase tracking-wide text-muted'
+const sourceStyle = 'flex min-h-16 items-center gap-3 border border-line bg-surface-strong px-4 py-3 text-sm transition-colors peer-checked:border-ink peer-checked:bg-ink peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-acid dark:peer-checked:border-acid dark:peer-checked:bg-acid dark:peer-checked:text-acid-ink'
+
+export function StringingRequestForm({ stringers }: { stringers: Stringer[] }) {
+    const router = useRouter()
+    const [stringerId, setStringerId] = useState(stringers[0].id)
+    const [stringSource, setStringSource] = useState<'shop' | 'player'>('player')
+    const [stringId, setStringId] = useState('')
+    const [error, setError] = useState('')
+    const [pending, setPending] = useState(false)
+
+    const stringer = stringers.find((candidate) => candidate.id === stringerId) ?? stringers[0]
+    const selectedString = stringer.strings.find((reference) => reference.id.toString() === stringId)
+    const estimate = calculateJobPrice({ laborPrice: stringer.laborPrice, stringPrice: selectedString?.price ?? null, stringSource, discount: 0 })
+
+    const handleSubmit = async (formData: FormData) => {
+        setError('')
+        setPending(true)
+        try {
+            const result = await createStringingRequest(formData)
+            if (!result.ok) {
+                setError(result.error)
+                return
+            }
+            router.push('/player')
+        } catch {
+            setError('Envoi impossible. Réessayez.')
+        } finally {
+            setPending(false)
+        }
+    }
+
+    return (
+        <Card className="sport-panel">
+            <CardContent className="p-5 sm:p-6">
+                <form onSubmit={onFormSubmit(handleSubmit)} key={stringer.id} className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                    {stringers.length > 1 ? (
+                        <div className="md:col-span-2">
+                            <label htmlFor="request-stringer" className={labelStyle}>Cordeur</label>
+                            <select id="request-stringer" name="stringerId" value={stringerId} onChange={(event) => { setStringerId(Number(event.target.value)); setStringId(''); setStringSource('player') }} className={inputStyles}>
+                                {stringers.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
+                            </select>
+                        </div>
+                    ) : (
+                        <input type="hidden" name="stringerId" value={stringer.id} />
+                    )}
+
+                    <fieldset className="md:col-span-2">
+                        <legend className={labelStyle}>Cordage</legend>
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <label className="cursor-pointer">
+                                <input type="radio" name="stringSource" value="player" checked={stringSource === 'player'} onChange={() => { setStringSource('player'); setStringId('') }} className="peer sr-only" />
+                                <span className={sourceStyle}>
+                                    <UserRound className="h-5 w-5 shrink-0" aria-hidden="true" />
+                                    <span><strong className="block">J’ai mon cordage</strong><span className="text-xs opacity-70">Pose uniquement</span></span>
+                                </span>
+                            </label>
+                            <label className={cn('cursor-pointer', stringer.strings.length === 0 && 'pointer-events-none opacity-50')}>
+                                <input type="radio" name="stringSource" value="shop" checked={stringSource === 'shop'} disabled={stringer.strings.length === 0} onChange={() => setStringSource('shop')} className="peer sr-only" />
+                                <span className={sourceStyle}>
+                                    <PackageCheck className="h-5 w-5 shrink-0" aria-hidden="true" />
+                                    <span><strong className="block">Cordage de l’atelier</strong><span className="text-xs opacity-70">{stringer.strings.length === 0 ? 'Aucun en stock' : 'Pose + prix du cordage'}</span></span>
+                                </span>
+                            </label>
+                        </div>
+                    </fieldset>
+
+                    <div className="md:col-span-2">
+                        {stringSource === 'shop' ? (
+                            <>
+                                <label htmlFor="request-string" className={labelStyle}>Cordage de l’atelier</label>
+                                <select id="request-string" name="stringId" value={stringId} onChange={(event) => setStringId(event.target.value)} required className={inputStyles}>
+                                    <option value="">Choisir…</option>
+                                    {stringer.strings.map((reference) => (
+                                        <option key={reference.id} value={reference.id}>
+                                            {[reference.brand, reference.model, reference.gauge].filter(Boolean).join(' ')} — {formatEuros(reference.price)}
+                                        </option>
+                                    ))}
+                                </select>
+                            </>
+                        ) : (
+                            <>
+                                <label htmlFor="request-player-string" className={labelStyle}>Votre cordage</label>
+                                <Input id="request-player-string" name="playerStringName" maxLength={120} placeholder="Marque / modèle (facultatif)" />
+                            </>
+                        )}
+                    </div>
+
+                    <div>
+                        <label htmlFor="request-sport" className={labelStyle}>Sport</label>
+                        <select id="request-sport" name="sport" defaultValue={stringer.sport} required className={inputStyles}>
+                            {SPORTS.map((sport) => <option key={sport} value={sport}>{sport}</option>)}
+                        </select>
+                    </div>
+                    <div>
+                        <label htmlFor="request-tension" className={labelStyle}>Tension (kg)</label>
+                        <Input id="request-tension" name="tension" defaultValue={stringer.defaultTension ?? ''} inputMode="decimal" placeholder="24 ou 24/23" required maxLength={12} />
+                    </div>
+                    <div>
+                        <label htmlFor="request-brand" className={labelStyle}>Marque de la raquette</label>
+                        <select id="request-brand" name="racketBrand" required defaultValue="" className={inputStyles}>
+                            <option value="">Choisir…</option>
+                            {stringer.brands.map((brand) => <option key={brand} value={brand}>{brand}</option>)}
+                        </select>
+                    </div>
+                    <div>
+                        <label htmlFor="request-model" className={labelStyle}>Modèle de la raquette</label>
+                        <Input id="request-model" name="racketModel" maxLength={120} placeholder="Ex. Pure Aero" />
+                    </div>
+                    <div className="md:col-span-2">
+                        <label htmlFor="request-message" className={labelStyle}>Message (facultatif)</label>
+                        <textarea id="request-message" name="message" maxLength={500} rows={3} placeholder="Ex. pour samedi, je la dépose au club mardi" className={cn(inputStyles, 'h-auto')} />
+                    </div>
+
+                    <div className="space-y-3 md:col-span-2">
+                        <p className="text-sm text-muted">Prix indicatif chez {stringer.name} : <strong className="text-ink tabular-nums dark:text-white">{formatEuros(estimate)}</strong></p>
+                        {error && <p role="alert" className="border-l-2 border-red-500 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
+                        <Button type="submit" disabled={pending} size="lg" className="w-full gap-2 sm:w-auto">
+                            <Send className="h-4 w-4" aria-hidden="true" />
+                            {pending ? 'Envoi…' : 'Envoyer la demande'}
+                        </Button>
+                    </div>
+                </form>
+            </CardContent>
+        </Card>
+    )
+}

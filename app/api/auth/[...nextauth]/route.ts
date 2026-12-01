@@ -34,7 +34,7 @@ export const authOptions: NextAuthOptions = {
                     return null
                 }
 
-                if (user.role !== 'stringer') return null
+                if (user.role !== 'stringer' && user.role !== 'player') return null
 
                 return {
                     id: user.id.toString(),

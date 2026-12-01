@@ -1,7 +1,7 @@
 'use server'
 
 import bcrypt from 'bcryptjs'
-import { requireRole } from '@/lib/auth'
+import { getCurrentUser, requireRole } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { ActionError, runAction } from '@/lib/action-result'
 import { parsePasswordChangeInput, parsePricingSettingsInput, parseProfileSettingsInput } from '@/lib/domain'
@@ -77,7 +77,7 @@ async function verifyPassword(userId: number, password: string) {
 }
 
 export async function changePassword(formData: FormData) {
-    const { id: userId } = await requireRole('stringer')
+    const { id: userId } = await getCurrentUser()
 
     return runAction(async () => {
         const parsed = parsePasswordChangeInput(formData)
@@ -92,14 +92,21 @@ export async function changePassword(formData: FormData) {
 }
 
 export async function deleteAccount(formData: FormData) {
-    const { id: userId } = await requireRole('stringer')
+    const { id: userId, role } = await getCurrentUser()
 
     return runAction(async () => {
         const password = formData.get('password')
         if (typeof password !== 'string' || !password) throw new ActionError('Saisissez votre mot de passe pour confirmer')
         await verifyPassword(userId, password)
 
+        // Un compte client supprimé délie ses fiches (SET NULL) et efface ses demandes de liaison.
+        if (role !== 'stringer') {
+            await db.user.delete({ where: { id: userId } })
+            return
+        }
         await db.$transaction([
+            db.stringingRequest.deleteMany({ where: { stringerId: userId } }),
+            db.linkRequest.deleteMany({ where: { stringerId: userId } }),
             db.racketJob.deleteMany({ where: { userId } }),
             db.customer.deleteMany({ where: { userId } }),
             db.stringReference.deleteMany({ where: { userId } }),

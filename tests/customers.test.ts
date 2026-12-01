@@ -8,6 +8,8 @@ import {
     parseCustomerInput,
     parseJobInput,
     parsePasswordChangeInput,
+    parsePlayerProfileInput,
+    parseStringingRequestInput,
     whatsappLink,
 } from '../lib/domain.ts'
 
@@ -98,4 +100,24 @@ test('WhatsApp links use the international number and carry the message', () => 
     assert.equal(whatsappLink('+33 6 12 34 56 78', 'x'), 'https://wa.me/33612345678?text=x')
     assert.equal(whatsappLink('0032 470 12 34 56', 'x'), 'https://wa.me/32470123456?text=x')
     assert.equal(whatsappLink('12', 'x'), null)
+})
+
+test('a stringing request reuses the stringer form rules and needs a stringer', () => {
+    const base = { stringerId: '3', sport: 'Tennis', racketBrand: 'Babolat', racketModel: 'Pure Aero', tension: '24/23', stringSource: 'player', playerStringName: 'RPM Blast', message: '  Pour samedi  ' }
+    assert.deepEqual(parseStringingRequestInput(formData(base)), {
+        ok: true,
+        data: { stringerId: 3, sport: 'Tennis', racketBrand: 'Babolat', racketModel: 'Pure Aero', tension: '24/23', stringSource: 'player', playerStringName: 'RPM Blast', stringId: null, message: 'Pour samedi' },
+    })
+    assert.deepEqual(parseStringingRequestInput(formData({ ...base, stringerId: '' })), { ok: false, error: 'Choisissez votre cordeur' })
+    assert.deepEqual(parseStringingRequestInput(formData({ ...base, tension: 'abc' })), { ok: false, error: 'Tension invalide' })
+    assert.deepEqual(parseStringingRequestInput(formData({ ...base, stringSource: 'shop' })), { ok: false, error: 'Cordage atelier requis' })
+    assert.deepEqual(parseStringingRequestInput(formData({ ...base, message: 'x'.repeat(501) })), { ok: false, error: 'Le message ne doit pas dépasser 500 caractères' })
+})
+
+test('a client profile needs a first name and a valid e-mail', () => {
+    assert.deepEqual(parsePlayerProfileInput(formData({ firstName: ' Léa ', lastName: '', email: 'LEA@exemple.fr', phone: '' })), {
+        ok: true,
+        data: { firstName: 'Léa', lastName: null, phone: null, email: 'lea@exemple.fr' },
+    })
+    assert.deepEqual(parsePlayerProfileInput(formData({ firstName: 'Léa', email: '' })), { ok: false, error: 'Adresse e-mail invalide' })
 })

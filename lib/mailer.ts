@@ -38,3 +38,12 @@ export async function sendMail(mail: Mail): Promise<boolean> {
         return false
     }
 }
+
+// Notification non bloquante : un échec d'envoi n'annule jamais l'action qui l'a déclenchée.
+export async function notify(to: string | null | undefined, mail: { subject: string; text: string }, senderName = 'Cordage', replyTo?: string | null) {
+    if (to) await sendMail({ to, ...mail, senderName, replyTo })
+}
+
+export function appUrl(): string {
+    return process.env.NEXTAUTH_URL ?? ''
+}

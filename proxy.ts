@@ -4,7 +4,7 @@ import type { NextRequest } from 'next/server'
 import { destinationForRole } from '@/lib/domain'
 import { FixedWindowRateLimiter, clientIdentifier } from '@/lib/rate-limit'
 
-const stringerPaths = ['/dashboard', '/clients', '/stock', '/stats', '/settings']
+const stringerPaths = ['/dashboard', '/clients', '/demandes', '/stock', '/stats', '/settings']
 const globalForRateLimit = globalThis as unknown as {
     cordageAuthRateLimiter?: FixedWindowRateLimiter
 }
@@ -14,7 +14,6 @@ globalForRateLimit.cordageAuthRateLimiter = authRateLimiter
 
 export async function proxy(request: NextRequest) {
     const pathname = request.nextUrl.pathname
-    const requestedRole = request.nextUrl.searchParams.get('role')
     const isAuthenticationAttempt = request.method === 'POST'
         && (pathname === '/api/auth/register' || pathname === '/api/auth/callback/credentials')
 
@@ -41,41 +40,25 @@ export async function proxy(request: NextRequest) {
 
     const isStringerPath = stringerPaths.some((path) => pathname === path || pathname.startsWith(`${path}/`))
     const isPlayerPath = pathname === '/player' || pathname.startsWith('/player/')
-    const isProtectedPath = isStringerPath
+    const isAuthPage = pathname === '/login' || pathname === '/register'
+    const role = token?.role
+    const hasKnownRole = role === 'stringer' || role === 'player'
 
-    if (pathname === '/login' && requestedRole && requestedRole !== 'stringer') {
-        return NextResponse.redirect(new URL('/login?role=stringer', request.url))
+    if (!token && (isStringerPath || isPlayerPath)) {
+        return NextResponse.redirect(new URL(`/login?role=${isPlayerPath ? 'player' : 'stringer'}`, request.url))
     }
 
-    if (pathname === '/register' && requestedRole) {
-        return NextResponse.redirect(new URL('/register', request.url))
-    }
-
-    if (isPlayerPath) {
-        return NextResponse.redirect(new URL('/login?role=stringer', request.url))
-    }
-
-    if (!token && isProtectedPath) {
-        return NextResponse.redirect(new URL('/login?role=stringer', request.url))
-    }
-
+    // Compte supprimé depuis un autre appareil ou rôle inconnu : on efface ce jeton.
     const isOrphanedSession = pathname === '/login' && request.nextUrl.searchParams.has('expired')
-    if (token && (isOrphanedSession || (token.role !== 'stringer' && (pathname === '/login' || pathname === '/register')))) {
+    if (token && isAuthPage && (isOrphanedSession || !hasKnownRole)) {
         const response = NextResponse.next()
         response.cookies.delete('next-auth.session-token')
         response.cookies.delete('__Secure-next-auth.session-token')
         return response
     }
 
-    if (token && (pathname === '/login' || pathname === '/register')) {
-        const destination = destinationForRole(token.role)
-        if (destination === '/dashboard') {
-            return NextResponse.redirect(new URL(destination, request.url))
-        }
-    }
-
-    if (token && token.role !== 'stringer' && isStringerPath) {
-        return NextResponse.redirect(new URL('/login?role=stringer', request.url))
+    if (token && (isAuthPage || (isStringerPath && role !== 'stringer') || (isPlayerPath && role !== 'player'))) {
+        return NextResponse.redirect(new URL(destinationForRole(role), request.url))
     }
 
     return NextResponse.next()
@@ -85,6 +68,7 @@ export const config = {
     matcher: [
         '/dashboard/:path*',
         '/clients/:path*',
+        '/demandes/:path*',
         '/stock/:path*',
         '/stats/:path*',
         '/settings/:path*',
