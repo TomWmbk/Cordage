@@ -34,6 +34,7 @@ model Customer {
 model User {
   id        Int      @id @default(autoincrement())
   username  String   @unique
+  referenceCode String? // 4 chiffres : la référence publique est username#code
   email     String?  @unique
   password  String   // Hashed password
   role      String   @default("stringer") // "stringer" or "player"
@@ -66,6 +67,7 @@ model RacketJob {
   isDone         Boolean   @default(false)
   isPaid         Boolean   @default(false)
   isReturned     Boolean   @default(false)
+  readyNotifiedAt DateTime?
   
   cost       Float   @default(0) // Cost of the string/materials
   stringName String? // Name of the string used (snapshot)

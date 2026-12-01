@@ -1,6 +1,6 @@
 // Next.js masque en production le message des erreurs levées par une server action :
 // les erreurs attendues sont donc renvoyées comme valeur.
-export type ActionResult<T = undefined> =
+type ActionResult<T = undefined> =
     | { ok: true; data: T }
     | { ok: false; error: string }
 

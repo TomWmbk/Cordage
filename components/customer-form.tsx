@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/card'
 import { Input } from '@/components/input'
 import { SPORTS } from '@/lib/domain'
 import { onFormSubmit } from '@/lib/utils'
+import { inputStyles } from '@/lib/styles'
 
 type Customer = {
     id: number
@@ -84,11 +85,12 @@ export function CustomerForm({ customer }: { customer: Customer }) {
                     </div>
                     <div className="space-y-2">
                         <label htmlFor="customer-email" className={labelStyle}>E-mail</label>
-                        <Input id="customer-email" name="email" type="email" defaultValue={customer.email ?? ''} maxLength={254} autoComplete="off" />
+                        <Input id="customer-email" name="email" type="email" defaultValue={customer.email ?? ''} maxLength={254} autoComplete="off" aria-describedby="customer-email-hint" />
+                        <p id="customer-email-hint" className="text-xs text-muted">Le client est prévenu à cette adresse quand sa raquette est prête.</p>
                     </div>
                     <div className="space-y-2">
                         <label htmlFor="customer-sport" className={labelStyle}>Sport</label>
-                        <select id="customer-sport" name="sport" defaultValue={customer.sport} required className="flex h-11 w-full rounded-sm border border-line bg-surface-strong px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acid dark:text-white">
+                        <select id="customer-sport" name="sport" defaultValue={customer.sport} required className={inputStyles}>
                             {SPORTS.map((sport) => <option key={sport} value={sport}>{sport}</option>)}
                         </select>
                     </div>

@@ -28,16 +28,14 @@ export default async function DashboardPage({
                 { isReturned: false }
             ]
         },
-        include: {
-            customer: true
-        },
+        include: { customer: { select: { id: true, firstName: true, lastName: true, phone: true, sport: true } } },
         orderBy: {
             createdAt: 'desc'
         }
     })
 
     const jobToEdit = Number.isSafeInteger(editId) && editId > 0
-        ? await prisma.racketJob.findFirst({ where: { id: editId, userId }, include: { customer: true } })
+        ? await prisma.racketJob.findFirst({ where: { id: editId, userId }, include: { customer: { select: { id: true, firstName: true, lastName: true, phone: true, sport: true } } } })
         : null
 
     // Une pose modifiée garde son cordage dans la liste, même s'il n'est plus en stock.
@@ -90,13 +88,7 @@ export default async function DashboardPage({
                             activeJobs.map((job) => (
                                 <JobRow key={job.id} job={{
                                     ...job,
-                                    createdAt: job.createdAt.toISOString(),
-customer: {
-                                        id: job.customer.id,
-                                        firstName: job.customer.firstName,
-                                        lastName: job.customer.lastName,
-                                        sport: job.customer.sport,
-                                    }
+                                    createdAt: job.createdAt.toISOString()
                                 }} />
                             ))
                         )}
@@ -109,7 +101,7 @@ customer: {
 }
 
 function toEditableJob(
-    job: { id: number; tension: string; racketBrand: string; racketModel: string | null; price: number; stringName: string | null; stringSource: string; stringReferenceId: number | null; customer: { id: number; firstName: string; lastName: string | null; sport: string } },
+    job: { id: number; tension: string; racketBrand: string; racketModel: string | null; price: number; stringName: string | null; stringSource: string; stringReferenceId: number | null; customer: { id: number; firstName: string; lastName: string | null; phone: string | null; sport: string } },
     stringReferences: { id: number; brand: string; model: string; gauge: string | null; price: number }[],
     laborPrice: number,
 ): EditableJob {

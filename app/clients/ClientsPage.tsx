@@ -6,8 +6,7 @@ import { Input } from '@/components/input'
 import { Button } from '@/components/button'
 import { requireRole } from '@/lib/auth'
 import { pageStyles } from '@/lib/styles'
-import { customerDisplayName, customerMatchesSearch } from '@/lib/domain'
-import { formatEuros } from '@/lib/utils'
+import { customerDisplayName, customerMatchesSearch, formatEuros } from '@/lib/domain'
 
 export default async function ClientsPage({
     searchParams,
@@ -72,6 +71,7 @@ export default async function ClientsPage({
                         {visibleCustomers.map((customer) => {
                             const stats = activityByCustomer.get(customer.id)
                             const due = unpaidByCustomer.get(customer.id) ?? 0
+                            const jobCount = stats?._count._all ?? 0
                             return (
                                 <li key={customer.id}>
                                     <Link href={`/clients/${customer.id}`} className="flex flex-col gap-1 px-4 py-3 hover:bg-acid/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acid sm:flex-row sm:items-center sm:justify-between">
@@ -80,7 +80,7 @@ export default async function ClientsPage({
                                             <span className="ml-2 text-xs text-muted">{[customer.sport, customer.phone].filter(Boolean).join(' · ')}</span>
                                         </span>
                                         <span className="flex gap-4 text-xs text-muted tabular-nums">
-                                            <span>{stats?._count._all ?? 0} pose{(stats?._count._all ?? 0) > 1 ? 's' : ''}</span>
+                                            <span>{jobCount} pose{jobCount > 1 ? 's' : ''}</span>
                                             {stats?._max.createdAt && <span>Dernière : {stats._max.createdAt.toLocaleDateString('fr-FR')}</span>}
                                             {due > 0 && <span className="font-bold text-orange-700 dark:text-orange-400">Reste dû : {formatEuros(due)}</span>}
                                         </span>

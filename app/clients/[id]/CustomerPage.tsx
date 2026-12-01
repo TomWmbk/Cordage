@@ -6,8 +6,7 @@ import { JobRow } from '@/components/job-row'
 import { CustomerForm } from '@/components/customer-form'
 import { requireRole } from '@/lib/auth'
 import { pageStyles } from '@/lib/styles'
-import { customerDisplayName } from '@/lib/domain'
-import { formatEuros } from '@/lib/utils'
+import { customerDisplayName, formatEuros } from '@/lib/domain'
 
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
     const { id: userId } = await requireRole('stringer')
@@ -65,6 +64,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                                         id: customer.id,
                                         firstName: customer.firstName,
                                         lastName: customer.lastName,
+                                        phone: customer.phone,
                                         sport: customer.sport,
                                     },
                                 }} />

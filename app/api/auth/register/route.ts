@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import bcrypt from 'bcryptjs'
 import { parseRegistrationInput } from '@/lib/domain'
 import { Prisma } from '@prisma/client'
+import { generateReferenceCode } from '@/lib/stringer-reference'
 
 export async function POST(request: Request) {
     try {
@@ -37,7 +38,8 @@ export async function POST(request: Request) {
                 username,
                 email,
                 password: hashedPassword,
-                role
+                role,
+                referenceCode: generateReferenceCode(),
             }
         })
 

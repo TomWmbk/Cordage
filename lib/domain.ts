@@ -31,7 +31,7 @@ function finiteNumber(value: FormDataEntryValue | null): number | null {
 function parseTension(value: FormDataEntryValue | null): string | null {
     if (typeof value !== 'string' || value.trim() === '') return null
 
-    const normalized = value.trim().replace(',', '.')
+    const normalized = value.trim().replaceAll(',', '.')
 
     if (!/^\d{1,2}(\.\d+)?(\/\d{1,2}(\.\d+)?)?$/.test(normalized)) {
         return null
@@ -58,18 +58,34 @@ export function customerMatchesSearch(customer: { firstName: string; lastName?: 
 }
 
 // Sans nom de famille saisi, tous les homonymes de prénom correspondent : l'appelant
-// doit alors refuser l'ambiguïté plutôt que fusionner deux clients.
+// doit alors refuser l'ambiguïté plutôt que fusionner deux clients. Un nom saisi sans
+// fiche exacte retombe sur les fiches sans nom (créées avant que le nom existe).
 export function matchingCustomers<T extends { firstName: string; lastName: string | null }>(
     customers: T[],
     firstName: string,
     lastName: string | null,
 ): T[] {
     const first = normalizeName(firstName)
-    const last = lastName ? normalizeName(lastName) : null
-    return customers.filter((customer) =>
-        normalizeName(customer.firstName) === first
-        && (last === null || normalizeName(customer.lastName ?? '') === last),
-    )
+    const sameFirstName = customers.filter((customer) => normalizeName(customer.firstName) === first)
+    if (!lastName) return sameFirstName
+
+    const last = normalizeName(lastName)
+    const exact = sameFirstName.filter((customer) => normalizeName(customer.lastName ?? '') === last)
+    return exact.length > 0 ? exact : sameFirstName.filter((customer) => !customer.lastName)
+}
+
+// Numéro français saisi en national (06…) converti au format international attendu par wa.me.
+export function whatsappLink(phone: string, message: string): string | null {
+    const digits = phone.replace(/\D/g, '')
+    const international = phone.trim().startsWith('+') ? digits
+        : digits.startsWith('00') ? digits.slice(2)
+        : digits.length === 10 && digits.startsWith('0') ? `33${digits.slice(1)}`
+        : digits
+    return international.length >= 8 ? `https://wa.me/${international}?text=${encodeURIComponent(message)}` : null
+}
+
+export function formatEuros(value: number) {
+    return value.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })
 }
 
 export function isUserRole(value: unknown): value is UserRole {
@@ -146,7 +162,7 @@ export function parseJobInput(formData: FormData): ValidationResult<{
 }> {
     const firstName = boundedText(formData.get('firstName'), 80)
     const lastNameValue = formData.get('lastName')
-    const lastName = typeof lastNameValue === 'string' && lastNameValue.trim() ? boundedText(lastNameValue, 80) : null
+    const lastName = boundedText(lastNameValue, 80)
     const rawCustomerId = finiteNumber(formData.get('customerId'))
     const sport = formData.get('sport')
     const racketBrand = boundedText(formData.get('racketBrand'), 80)
@@ -325,18 +341,21 @@ export function parseCustomerInput(formData: FormData): ValidationResult<{
     email: string | null
     sport: Sport
 }> {
-    const optional = (name: string, maximum: number) => {
+    const text = (name: string) => {
         const value = formData.get(name)
-        return typeof value === 'string' && value.trim() ? value.trim().slice(0, maximum) : null
+        return typeof value === 'string' ? value.trim() : ''
     }
     const firstName = boundedText(formData.get('firstName'), 80)
-    const lastName = optional('lastName', 80)
-    const phone = optional('phone', 30)
-    const email = optional('email', 254)?.toLowerCase() ?? null
+    const lastName = text('lastName') || null
+    const phone = text('phone') || null
+    const email = text('email').toLowerCase() || null
     const sport = formData.get('sport')
 
     if (!firstName) return { ok: false, error: 'Prénom invalide' }
-    if (phone && !/^\+?[\d\s.()-]{6,30}$/.test(phone)) return { ok: false, error: 'Numéro de téléphone invalide' }
+    if (lastName && lastName.length > 80) return { ok: false, error: 'Nom invalide' }
+    if (phone && (!/^\+?[\d\s.()-]{6,30}$/.test(phone) || phone.replace(/\D/g, '').length < 6)) {
+        return { ok: false, error: 'Numéro de téléphone invalide' }
+    }
     if (email && !isValidEmail(email)) return { ok: false, error: 'Adresse e-mail invalide' }
     if (typeof sport !== 'string' || !SPORTS.includes(sport as Sport)) return { ok: false, error: 'Sport invalide' }
 

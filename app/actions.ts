@@ -4,6 +4,8 @@ import { db as prisma } from '@/lib/db'
 import { revalidatePath } from 'next/cache'
 import { requireRole } from '@/lib/auth'
 import { ActionError, runAction } from '@/lib/action-result'
+import { sendMail } from '@/lib/mailer'
+import { racketReadyEmail } from '@/lib/notifications'
 import { calculateJobPrice, canToggleJobStatus, customerDisplayName, customerMatchesSearch, isJobStatusField, matchingCustomers, parseJobInput } from '@/lib/domain'
 
 export async function getCustomers(query: string) {
@@ -81,9 +83,13 @@ async function resolveCustomer(transaction: Transaction, userId: number, input: 
         throw new ActionError(`Plusieurs clients s’appellent ${customerDisplayName({ firstName, lastName })} : choisissez le bon dans la liste ou précisez le nom`)
     }
 
-    return matches.length === 1
-        ? transaction.customer.update({ where: { id: matches[0].id }, data: defaults })
-        : transaction.customer.create({ data: { userId, firstName, lastName, ...defaults } })
+    if (matches.length === 0) return transaction.customer.create({ data: { userId, firstName, lastName, ...defaults } })
+
+    const [match] = matches
+    return transaction.customer.update({
+        where: { id: match.id },
+        data: { ...defaults, ...(lastName && !match.lastName ? { lastName } : {}) },
+    })
 }
 
 function revalidateJobs() {
@@ -161,14 +167,41 @@ export async function updateJob(jobId: number, formData: FormData) {
     })
 }
 
+type ReadyNotification = 'sent' | 'failed' | 'none'
+
+async function notifyRacketReady(
+    userId: number,
+    job: { id: number; racketBrand: string; racketModel: string | null; stringName: string | null; tension: string; price: number; isPaid: boolean },
+    customer: { firstName: string; email: string | null },
+    stringer: { username: string; email: string | null },
+): Promise<ReadyNotification> {
+    if (!customer.email) return 'none'
+
+    // Réserve l'envoi avant d'écrire : deux clics rapprochés n'envoient qu'un seul e-mail.
+    const claimed = await prisma.racketJob.updateMany({
+        where: { id: job.id, userId, readyNotifiedAt: null },
+        data: { readyNotifiedAt: new Date() },
+    })
+    if (claimed.count === 0) return 'none'
+
+    const { subject, text } = racketReadyEmail({ ...job, customerFirstName: customer.firstName, atelierName: stringer.username, canReply: Boolean(stringer.email) })
+    const sent = await sendMail({ to: customer.email, subject, text, senderName: stringer.username, replyTo: stringer.email })
+    if (!sent) await prisma.racketJob.updateMany({ where: { id: job.id, userId }, data: { readyNotifiedAt: null } })
+    return sent ? 'sent' : 'failed'
+}
+
 export async function toggleJobStatus(jobId: number, field: unknown) {
-    const { id: userId } = await requireRole('stringer')
+    const stringer = await requireRole('stringer')
+    const userId = stringer.id
 
     return runAction(async () => {
         if (!Number.isSafeInteger(jobId) || jobId <= 0) throw new ActionError('Cordage invalide')
         if (!isJobStatusField(field)) throw new ActionError('Statut invalide')
 
-        const job = await prisma.racketJob.findFirst({ where: { id: jobId, userId } })
+        const job = await prisma.racketJob.findFirst({
+            where: { id: jobId, userId },
+            include: { customer: { select: { firstName: true, email: true } } },
+        })
         if (!job) throw new ActionError('Cordage introuvable')
         if (!canToggleJobStatus(job, field)) {
             if (field === 'isReturned') throw new ActionError('La raquette doit être faite avant d’être rendue')
@@ -180,7 +213,12 @@ export async function toggleJobStatus(jobId: number, field: unknown) {
             data: { [field]: !job[field] },
         })
 
+        const notification = field === 'isDone' && !job.isDone
+            ? await notifyRacketReady(userId, job, job.customer, stringer)
+            : 'none'
+
         revalidateJobs()
+        return { notification }
     })
 }
 

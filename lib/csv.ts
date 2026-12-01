@@ -1,3 +1,5 @@
+import { customerDisplayName } from './domain.ts'
+
 type ExportJob = {
     id: number; createdAt: Date | string; racketBrand: string; racketModel: string | null;
     tension: string; stringName: string | null; stringSource: string; price: number;
@@ -14,7 +16,7 @@ export function jobsCsv(customers: {firstName: string; lastName?: string | null;
     const rows: (string | number | null)[][] = [['ID','Date','Client','Sport','Marque','Modèle','Tension (kg)','Cordage','Provenance','Prix (€)','Coût matière (€)','Fait','Payé','Rendu']]
     for (const customer of customers) for (const job of customer.jobs) {
         const cost = job.materialCost ?? (job.stringSource === 'player' ? 0 : job.cost > 0 ? job.cost : null)
-        rows.push([job.id,new Date(job.createdAt).toISOString(),[customer.firstName, customer.lastName].filter(Boolean).join(' '),customer.sport,job.racketBrand,job.racketModel,job.tension,job.stringName,job.stringSource === 'player' ? 'Joueur' : 'Atelier',job.price.toFixed(2).replace('.',','),cost === null ? null : cost.toFixed(2).replace('.',','),job.isDone ? 'Oui' : 'Non',job.isPaid ? 'Oui' : 'Non',job.isReturned ? 'Oui' : 'Non'])
+        rows.push([job.id,new Date(job.createdAt).toISOString(),customerDisplayName(customer),customer.sport,job.racketBrand,job.racketModel,job.tension,job.stringName,job.stringSource === 'player' ? 'Joueur' : 'Atelier',job.price.toFixed(2).replace('.',','),cost === null ? null : cost.toFixed(2).replace('.',','),job.isDone ? 'Oui' : 'Non',job.isPaid ? 'Oui' : 'Non',job.isReturned ? 'Oui' : 'Non'])
     }
     return '\uFEFF' + rows.map(row => row.map(csvCell).join(';')).join('\r\n')
 }

@@ -19,7 +19,9 @@ function LoginForm() {
     const searchParams = useSearchParams()
 
     const [submitted, setSubmitted] = useState(false)
-    const success = !submitted && searchParams.get('registered') === 'true' ? 'Compte créé. Votre atelier est prêt.' : ''
+    const success = submitted ? '' : searchParams.get('registered') === 'true'
+        ? 'Compte créé. Votre atelier est prêt.'
+        : searchParams.has('expired') ? 'Votre session a expiré ou ce compte n’existe plus. Reconnectez-vous.' : ''
 
     const handleSubmit = async (event: React.FormEvent) => {
         event.preventDefault()

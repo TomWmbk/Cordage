@@ -12,6 +12,7 @@ import { onFormSubmit } from '@/lib/utils'
 
 const labelStyle = 'block text-sm font-semibold text-ink dark:text-white'
 const alertStyle = 'border-l-2 border-red-500 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300'
+const successStyle = 'border-l-2 border-acid bg-acid/12 px-4 py-3 text-sm text-ink dark:text-white'
 
 export function AccountSecurityForm() {
     const router = useRouter()
@@ -82,7 +83,7 @@ export function AccountSecurityForm() {
                         </div>
                         <div className="space-y-3 md:col-span-3">
                             {passwordError && <p role="alert" className={alertStyle}>{passwordError}</p>}
-                            {passwordSuccess && <p role="status" className="border-l-2 border-acid bg-acid/12 px-4 py-3 text-sm text-ink dark:text-white">{passwordSuccess}</p>}
+                            {passwordSuccess && <p role="status" className={successStyle}>{passwordSuccess}</p>}
                             <Button type="submit" disabled={pending !== null} className="w-full sm:w-auto">
                                 {pending === 'password' ? 'Modification…' : 'Modifier le mot de passe'}
                             </Button>

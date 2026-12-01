@@ -40,6 +40,15 @@ Placez le conteneur derrière un reverse proxy HTTPS et contrôlez l’état de 
 
 Chaque push sur `main` lance les vérifications puis, si elles passent, le déploiement sur le VPS (`.github/workflows/deploy.yml`). Les pull requests lancent uniquement les vérifications.
 
+### E-mails
+
+Quand une pose est marquée faite, le client reçoit « Votre raquette est prête » s'il a une adresse e-mail dans sa fiche. Les réponses arrivent sur l'adresse du cordeur. L'envoi passe par l'API transactionnelle de [Brevo](https://www.brevo.com) :
+
+1. créez un compte Brevo, vérifiez le domaine d'envoi (enregistrements DNS fournis par Brevo) et créez une clé API ;
+2. sur le VPS, ajoutez `BREVO_API_KEY` et `MAIL_FROM` (par exemple `notifications@votre-domaine.fr`) au fichier `.env` du dossier de l'application, à côté d'`AUTH_SECRET` : `docker compose` le relit à chaque déploiement, contrairement à un `export` fait dans votre terminal.
+
+Sans ces variables, rien n'est envoyé : en développement, l'e-mail s'affiche dans la console.
+
 ### Sauvegardes
 
 Sur le VPS, planifiez une sauvegarde quotidienne de la base :

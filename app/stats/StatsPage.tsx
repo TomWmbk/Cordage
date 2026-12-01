@@ -44,7 +44,7 @@ export default async function StatsPage({
 
     const historyJobs = await prisma.racketJob.findMany({
         where,
-        include: { customer: true },
+        include: { customer: { select: { id: true, firstName: true, lastName: true, phone: true, sport: true } } },
         orderBy: { createdAt: 'desc' },
         take: 50,
     })
@@ -85,13 +85,7 @@ export default async function StatsPage({
                             historyJobs.map((job) => (
                                 <JobRow key={job.id} job={{
                                     ...job,
-                                    createdAt: job.createdAt.toISOString(),
-                                    customer: {
-                                        id: job.customer.id,
-                                        firstName: job.customer.firstName,
-                                        lastName: job.customer.lastName,
-                                        sport: job.customer.sport,
-                                    }
+                                    createdAt: job.createdAt.toISOString()
                                 }} />
                             ))
                         )}

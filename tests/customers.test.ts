@@ -8,6 +8,7 @@ import {
     parseCustomerInput,
     parseJobInput,
     parsePasswordChangeInput,
+    whatsappLink,
 } from '../lib/domain.ts'
 
 function formData(values: Record<string, string>): FormData {
@@ -73,4 +74,28 @@ test('expected action errors are returned while unexpected ones still throw', as
     assert.deepEqual(await runAction(async () => { throw new ActionError('Client introuvable') }), { ok: false, error: 'Client introuvable' })
     assert.deepEqual(await runAction(async () => 42), { ok: true, data: 42 })
     await assert.rejects(runAction(async () => { throw new Error('base indisponible') }), /base indisponible/)
+})
+
+test('a last name typed for a customer created before last names existed reuses that customer', () => {
+    const legacy = [{ id: 7, firstName: 'Léa', lastName: null }, { id: 8, firstName: 'Hugo', lastName: null }, { id: 9, firstName: 'Hugo', lastName: null }]
+    assert.deepEqual(matchingCustomers(legacy, 'Léa', 'Martin').map((c) => c.id), [7])
+    assert.equal(matchingCustomers(legacy, 'Hugo', 'Petit').length, 2)
+    assert.deepEqual(matchingCustomers([...legacy, { id: 10, firstName: 'Léa', lastName: 'Martin' }], 'lea', 'martin').map((c) => c.id), [10])
+})
+
+test('phone numbers need real digits and overlong names are refused rather than cut', () => {
+    assert.deepEqual(parseCustomerInput(formData({ firstName: 'Léa', phone: '......', sport: 'Tennis' })), { ok: false, error: 'Numéro de téléphone invalide' })
+    assert.deepEqual(parseCustomerInput(formData({ firstName: 'Léa', lastName: 'x'.repeat(81), sport: 'Tennis' })), { ok: false, error: 'Nom invalide' })
+})
+
+test('a tension with decimal commas on both sides is accepted', () => {
+    const result = parseJobInput(formData({ firstName: 'A', sport: 'Tennis', racketBrand: 'Yonex', tension: '24,5/23,5', stringSource: 'player' }))
+    assert.equal(result.ok && result.data.tension, '24.5/23.5')
+})
+
+test('WhatsApp links use the international number and carry the message', () => {
+    assert.equal(whatsappLink('06 12 34 56 78', 'Raquette prête'), 'https://wa.me/33612345678?text=Raquette%20pr%C3%AAte')
+    assert.equal(whatsappLink('+33 6 12 34 56 78', 'x'), 'https://wa.me/33612345678?text=x')
+    assert.equal(whatsappLink('0032 470 12 34 56', 'x'), 'https://wa.me/32470123456?text=x')
+    assert.equal(whatsappLink('12', 'x'), null)
 })
