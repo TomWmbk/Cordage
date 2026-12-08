@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { Check, Copy, Save, UserRound } from 'lucide-react'
-import { updatePlayerProfile } from '@/app/player/actions'
+import { updatePlayerProfile } from '@/app/(atelier)/player/actions'
 import { Button } from '@/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/card'
 import { Input } from '@/components/input'

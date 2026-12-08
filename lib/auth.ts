@@ -1,3 +1,4 @@
+import { cache } from "react"
 import { getServerSession } from "next-auth/next"
 import { authOptions } from "../app/api/auth/[...nextauth]/route"
 import { redirect } from "next/navigation"
@@ -12,7 +13,7 @@ export async function getCurrentUserId(): Promise<number> {
     return (await getCurrentUser()).id
 }
 
-export async function getCurrentUser() {
+export const getCurrentUser = cache(async function getCurrentUser() {
     const session = await getSession()
     const userId = Number(session?.user?.id)
 
@@ -28,7 +29,7 @@ export async function getCurrentUser() {
     // Compte supprimé depuis un autre appareil : le proxy efface ce jeton orphelin.
     if (!user) redirect('/login?expired=1')
     return user
-}
+})
 
 export async function requireRole(role: UserRole) {
     const user = await getCurrentUser()

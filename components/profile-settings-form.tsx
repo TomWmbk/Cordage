@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Check, Copy, Mail, Save, UserRound } from 'lucide-react'
 import { useSession } from 'next-auth/react'
-import { updateProfileSettings } from '@/app/settings/actions'
+import { updateProfileSettings } from '@/app/(atelier)/settings/actions'
 import { Button } from '@/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/card'
 import { Input } from '@/components/input'

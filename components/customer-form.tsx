@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Save, Trash2, UserRound } from 'lucide-react'
-import { deleteCustomer, updateCustomer } from '@/app/clients/actions'
+import { deleteCustomer, updateCustomer } from '@/app/(atelier)/clients/actions'
 import { Button } from '@/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/card'
 import { Input } from '@/components/input'

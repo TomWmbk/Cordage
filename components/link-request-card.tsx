@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { acceptLinkRequest, declineLinkRequest } from '@/app/demandes/actions'
+import { acceptLinkRequest, declineLinkRequest } from '@/app/(atelier)/demandes/actions'
 import { ActionButton } from '@/components/action-button'
 import { Button } from '@/components/button'
 import { SPORTS, customerDisplayName } from '@/lib/domain'

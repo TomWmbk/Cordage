@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { PackageCheck, Send, UserRound } from 'lucide-react'
-import { createStringingRequest } from '@/app/player/actions'
+import { createStringingRequest } from '@/app/(atelier)/player/actions'
 import { Button } from '@/components/button'
 import { Card, CardContent } from '@/components/card'
 import { Input } from '@/components/input'

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { addRacketBrand } from '@/app/settings/actions'
+import { addRacketBrand } from '@/app/(atelier)/settings/actions'
 import { Button } from './button'
 import { Input } from './input'
 
