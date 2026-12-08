@@ -1,3 +1,4 @@
+import { availableStringReference } from '@/lib/reel-stock'
 import Link from 'next/link'
 import { db } from '@/lib/db'
 import { Header } from '@/components/header'
@@ -22,7 +23,7 @@ export default async function StringingRequestPage() {
                     username: true,
                     laborPrice: true,
                     stringReferences: {
-                        where: { isInStock: true },
+                        where: availableStringReference,
                         orderBy: { brand: 'asc' },
                         select: { id: true, brand: true, model: true, gauge: true, price: true },
                     },

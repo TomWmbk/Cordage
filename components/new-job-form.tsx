@@ -7,7 +7,8 @@ import { Button } from '@/components/button'
 import { Input } from '@/components/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/card'
 import { Search, X, Crosshair, Plus, PackageCheck, UserRound, Pencil, Save } from 'lucide-react'
-import { customerDisplayName } from '@/lib/domain'
+import { balanceLabel, parseCents, toCents } from '@/lib/customer-balance'
+import { customerDisplayName, formatEuros } from '@/lib/domain'
 
 
 type StringReference = {
@@ -25,6 +26,7 @@ type CustomerSuggestion = {
     phone: string | null
     sport: string
     defaultTension: string | null
+    balanceCents: number
 }
 
 export type EditableJob = {
@@ -40,6 +42,8 @@ export type EditableJob = {
     stringId: number | null
     playerStringName: string | null
     discount: number
+    price: number
+    priceLocked: boolean
 }
 
 export function NewJobForm({
@@ -71,9 +75,12 @@ export function NewJobForm({
     const [selectedStringId, setSelectedStringId] = useState(editingJob?.stringId?.toString() ?? '')
     const [stringSource, setStringSource] = useState<'shop' | 'player'>(editingJob?.stringSource ?? 'shop')
 
-    // Credit logic
-    const [showCredit, setShowCredit] = useState(Boolean(editingJob?.discount))
-    const [creditAmount, setCreditAmount] = useState(editingJob?.discount ? editingJob.discount.toString() : '')
+    const [showDiscount, setShowDiscount] = useState(Boolean(editingJob?.discount))
+    const [discountAmount, setDiscountAmount] = useState(editingJob?.discount ? editingJob.discount.toString() : '')
+
+    const [balanceCents, setBalanceCents] = useState(0)
+    const [applyCredit, setApplyCredit] = useState(false)
+    const [received, setReceived] = useState('')
 
     const formRef = useRef<HTMLFormElement>(null)
     const cardRef = useRef<HTMLDivElement>(null)
@@ -83,10 +90,16 @@ export function NewJobForm({
     const selectedString = stringReferences.find((reference) => reference.id.toString() === selectedStringId)
     const stringPrice = stringSource === 'shop' ? selectedString?.price ?? 0 : 0
     const standardPrice = Math.round((laborPrice + stringPrice) * 100) / 100
-    const parsedCredit = Number(creditAmount)
-    const appliedCredit = showCredit && Number.isFinite(parsedCredit) ? Math.max(0, parsedCredit) : 0
-    const finalPrice = Math.max(0, Math.round((standardPrice - appliedCredit) * 100) / 100)
-    const isDirty = Boolean(firstName || lastName || sport || racketBrand || racketModel || tension || selectedStringId || stringSource !== 'shop' || showCredit)
+    const parsedDiscount = Number(discountAmount)
+    const appliedDiscount = showDiscount && Number.isFinite(parsedDiscount) ? Math.max(0, parsedDiscount) : 0
+    const sameString = editingJob && editingJob.stringSource === stringSource && (stringSource === 'player' || editingJob.stringId === selectedString?.id)
+    const quote = sameString ? editingJob.price + editingJob.discount : standardPrice
+    const finalPrice = editingJob?.priceLocked ? editingJob.price : Math.max(0, toCents(quote - appliedDiscount) / 100)
+    const hasQuote = stringSource === 'player' || selectedString !== undefined
+    const canApplyCredit = !editingJob && hasQuote && balanceCents > 0 && finalPrice > 0
+    const creditUsed = applyCredit && canApplyCredit ? Math.min(balanceCents, toCents(finalPrice)) : 0
+    const stillDue = toCents(finalPrice) - creditUsed - (parseCents(received) ?? 0)
+    const isDirty = Boolean(firstName || lastName || sport || racketBrand || racketModel || tension || selectedStringId || stringSource !== 'shop' || showDiscount)
 
     useEffect(() => {
         if (editingJob) cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -124,6 +137,8 @@ export function NewJobForm({
         setFirstName(customer.firstName)
         setLastName(customer.lastName ?? '')
         setCustomerId(customer.id.toString())
+        setBalanceCents(customer.balanceCents)
+        setApplyCredit(false)
         setSport(customer.sport)
         setTension(customer.defaultTension || '')
         setShowSuggestions(false)
@@ -145,8 +160,11 @@ export function NewJobForm({
         setTension('')
         setSelectedStringId('')
         setStringSource('shop')
-        setShowCredit(false)
-        setCreditAmount('')
+        setShowDiscount(false)
+        setDiscountAmount('')
+        setBalanceCents(0)
+        setApplyCredit(false)
+        setReceived('')
         setError('')
     }
 
@@ -202,8 +220,8 @@ export function NewJobForm({
                                     checked={stringSource === 'shop'}
                                     onChange={() => {
                                         setStringSource('shop')
-                                        setShowCredit(false)
-                                        setCreditAmount('')
+                                        setShowDiscount(false)
+                                        setDiscountAmount('')
                                     }}
                                     className="peer sr-only"
                                 />
@@ -221,8 +239,8 @@ export function NewJobForm({
                                     onChange={() => {
                                         setStringSource('player')
                                         setSelectedStringId('')
-                                        setShowCredit(false)
-                                        setCreditAmount('')
+                                        setShowDiscount(false)
+                                        setDiscountAmount('')
                                     }}
                                     className="peer sr-only"
                                 />
@@ -247,6 +265,8 @@ export function NewJobForm({
                                 onChange={(e) => {
                                     setFirstName(e.target.value)
                                     setCustomerId('')
+                                    setBalanceCents(0)
+                                    setApplyCredit(false)
                                     setShowSuggestions(true)
                                 }}
                                 autoComplete="off"
@@ -269,6 +289,7 @@ export function NewJobForm({
                                     >
                                         <span className="font-medium">{customerDisplayName(c)}</span>
                                         <span className="ml-2 text-xs text-muted">({[c.sport, c.phone].filter(Boolean).join(' · ')})</span>
+                                        {c.balanceCents !== 0 && <span className="ml-2 text-xs font-bold">{balanceLabel(c.balanceCents)}</span>}
                                     </button>
                                 ))}
                             </div>
@@ -285,6 +306,8 @@ export function NewJobForm({
                             onChange={(e) => {
                                 setLastName(e.target.value)
                                 setCustomerId('')
+                                setBalanceCents(0)
+                                setApplyCredit(false)
                             }}
                             autoComplete="off"
                             placeholder="Facultatif"
@@ -420,19 +443,19 @@ export function NewJobForm({
                                 <span className="absolute right-2 top-3 text-sm text-muted">€</span>
                             </div>
 
-                            {showCredit ? (
+                            {editingJob?.priceLocked ? null : showDiscount ? (
                                 <div className="flex items-center gap-1 animate-in slide-in-from-left-2 duration-200">
                                     <div className="relative w-24">
                                         <Input
                                             name="discount"
                                             type="number"
-                                            step="0.5"
+                                            step="0.01"
                                             min="0"
-                                            max={standardPrice}
+                                            max={quote}
                                             aria-label="Montant de la remise"
                                             placeholder="Remise"
-                                            value={creditAmount}
-                                            onChange={(e) => setCreditAmount(e.target.value)}
+                                            value={discountAmount}
+                                            onChange={(e) => setDiscountAmount(e.target.value)}
                                             className="pr-6 text-sm"
                                         />
                                         <span className="absolute right-2 top-3 text-sm text-muted">€</span>
@@ -443,8 +466,8 @@ export function NewJobForm({
                                         variant="ghost"
                                         size="icon"
                                         onClick={() => {
-                                            setShowCredit(false)
-                                            setCreditAmount('')
+                                            setShowDiscount(false)
+                                            setDiscountAmount('')
                                         }}
                                         className="h-8 w-8 text-muted hover:text-ink dark:hover:text-white"
                                         aria-label="Supprimer la remise"
@@ -456,15 +479,36 @@ export function NewJobForm({
                                 <Button
                                     type="button"
                                     variant="ghost"
-                                    onClick={() => setShowCredit(true)}
+                                    onClick={() => setShowDiscount(true)}
                                     className="h-11 px-3 text-sm font-semibold text-muted hover:text-ink dark:hover:text-acid"
                                     title="Ajouter une remise"
                                 >
-                                    - €
+                                    Remise
                                 </Button>
                             )}
                         </div>
                     </div>
+
+                    {!editingJob && (
+                        <div className="space-y-2 border-t border-line pt-3 md:col-span-12">
+                            {customerId && <p className="text-sm font-semibold" role="status">{balanceLabel(balanceCents)}</p>}
+                            {canApplyCredit && (
+                                <label className="flex items-center gap-2 text-sm font-semibold">
+                                    <input type="checkbox" name="applyCredit" checked={applyCredit} onChange={(event) => setApplyCredit(event.target.checked)} />
+                                    Appliquer le crédit ({formatEuros(Math.min(balanceCents, toCents(finalPrice)) / 100)})
+                                </label>
+                            )}
+                            <label className="block max-w-56 space-y-1 text-sm">
+                                <span>Montant reçu (€)</span>
+                                <Input name="received" inputMode="decimal" placeholder="Facultatif" value={received} onChange={(event) => setReceived(event.target.value)} />
+                            </label>
+                            {hasQuote && (
+                                <p className="text-sm text-muted" aria-live="polite">
+                                    {stillDue < 0 ? `Trop-perçu ajouté au solde : ${formatEuros(-stillDue / 100)}` : `Reste à régler : ${formatEuros(stillDue / 100)}`}
+                                </p>
+                            )}
+                        </div>
+                    )}
 
                     {error && (
                         <div role="alert" className="md:col-span-12 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300">

@@ -1,3 +1,4 @@
+import { availableStringReference } from '@/lib/reel-stock'
 import { db as prisma } from '@/lib/db'
 import { Header } from '@/components/header'
 import { NewJobForm, type EditableJob } from '@/components/new-job-form'
@@ -47,7 +48,7 @@ export default async function DashboardPage({
 
     // Une pose modifiée garde son cordage dans la liste, même s'il n'est plus en stock.
     const stringReferences = await prisma.stringReference.findMany({
-        where: { userId, OR: [{ isInStock: true }, { id: jobToEdit?.stringReferenceId ?? -1 }] },
+        where: { userId, OR: [availableStringReference, { id: jobToEdit?.stringReferenceId ?? -1 }] },
         orderBy: { brand: 'asc' },
         select: {
             id: true,
@@ -114,7 +115,7 @@ export default async function DashboardPage({
 }
 
 function toEditableJob(
-    job: { id: number; tension: string; racketBrand: string; racketModel: string | null; price: number; stringName: string | null; stringSource: string; stringReferenceId: number | null; customer: { id: number; firstName: string; lastName: string | null; phone: string | null; sport: string } },
+    job: { id: number; tension: string; racketBrand: string; racketModel: string | null; price: number; isPaid: boolean; isReturned: boolean; receivedCents: number | null; creditAppliedCents: number; stringName: string | null; stringSource: string; stringReferenceId: number | null; customer: { id: number; firstName: string; lastName: string | null; phone: string | null; sport: string } },
     stringReferences: { id: number; brand: string; model: string; gauge: string | null; price: number }[],
     laborPrice: number,
 ): EditableJob {
@@ -140,6 +141,8 @@ function toEditableJob(
         stringSource,
         stringId: reference?.id ?? null,
         playerStringName: stringSource === 'player' && job.stringName !== 'Bobine du joueur' ? job.stringName : null,
+        price: job.price,
+        priceLocked: job.isPaid || job.isReturned || (job.receivedCents ?? 0) > 0 || job.creditAppliedCents > 0,
         discount: canDeriveDiscount ? Math.max(0, Math.round((standardPrice - job.price) * 100) / 100) : 0,
     }
 }

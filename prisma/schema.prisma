@@ -86,12 +86,18 @@ model RacketJob {
   isPaid         Boolean   @default(false)
   isReturned     Boolean   @default(false)
   readyNotifiedAt DateTime?
+  receivedCents Int?
+  creditAppliedCents Int @default(0)
+  reelPurchaseId Int?
+  reelPurchase ReelPurchase? @relation(fields: [reelPurchaseId], references: [id], onDelete: Restrict)
   
   cost       Float   @default(0) // Cost of the string/materials
   stringName String? // Name of the string used (snapshot)
   stringSource String @default("shop") // "shop" or "player"
   
   @@index([userId])
+  @@index([customerId])
+  @@index([reelPurchaseId])
 }
 
 model StringReference {
@@ -107,11 +113,27 @@ model StringReference {
   jobsPerReel Int?
   type      String?  // "Monofilament", etc.
   isInStock Boolean  @default(true)
+  lowStockEmail Boolean @default(false)
+  lowStockNotifiedAt DateTime?
+  purchases ReelPurchase[]
   
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([userId])
+}
+
+model ReelPurchase {
+  id Int @id @default(autoincrement())
+  stringReferenceId Int
+  stringReference StringReference @relation(fields: [stringReferenceId], references: [id], onDelete: Restrict)
+  purchaseCents Int
+  capacity Int
+  remaining Int
+  createdAt DateTime @default(now())
+  jobs RacketJob[]
+
+  @@index([stringReferenceId, id])
 }
 
 model RacketBrand {

@@ -1,3 +1,4 @@
+import { balanceLabel, customerBalance } from '@/lib/customer-balance'
 import { notFound } from 'next/navigation'
 import { db } from '@/lib/db'
 import { Header } from '@/components/header'
@@ -6,7 +7,7 @@ import { JobRow } from '@/components/job-row'
 import { CustomerForm } from '@/components/customer-form'
 import { requireRole } from '@/lib/auth'
 import { pageStyles } from '@/lib/styles'
-import { customerDisplayName, formatEuros, formatUserReference } from '@/lib/domain'
+import { customerDisplayName, formatUserReference } from '@/lib/domain'
 import { ActionButton } from '@/components/action-button'
 import { ReferenceForm } from '@/components/reference-form'
 import { cancelInvite, inviteClient, unlinkClient } from '@/app/demandes/actions'
@@ -26,7 +27,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
     })
     if (!customer) notFound()
 
-    const due = customer.jobs.filter((job) => !job.isPaid).reduce((total, job) => total + job.price, 0)
+    const balance = customerBalance(customer.jobs)
     const name = customerDisplayName(customer)
 
     return (
@@ -39,7 +40,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                     description={[
                         `${customer.jobs.length} pose${customer.jobs.length > 1 ? 's' : ''}`,
                         customer.defaultTension ? `tension habituelle ${customer.defaultTension} kg` : null,
-                        `reste dû ${formatEuros(due)}`,
+                        balanceLabel(balance),
                     ].filter(Boolean).join(' · ')}
                 />
 
