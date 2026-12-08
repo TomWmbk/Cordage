@@ -152,7 +152,7 @@ export async function acceptStringingRequest(requestId: number) {
                 stringId: pending.stringReferenceId,
                 playerStringName: pending.playerStringName,
                 discount: 0,
-            }, pending.stringReferenceId)
+            })
             const job = await transaction.racketJob.create({
                 data: {
                     userId: stringer.id,

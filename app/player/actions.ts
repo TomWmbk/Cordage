@@ -1,5 +1,6 @@
 'use server'
 
+import { availableStringReference } from '@/lib/reel-stock'
 import { revalidatePath } from 'next/cache'
 import { requireRole } from '@/lib/auth'
 import { db } from '@/lib/db'
@@ -133,7 +134,7 @@ export async function createStringingRequest(formData: FormData) {
         if (!customer) throw new ActionError('Liez-vous d’abord à ce cordeur')
 
         const reference = stringId === null ? null : await db.stringReference.findFirst({
-            where: { id: stringId, userId: stringerId, isInStock: true },
+            where: { id: stringId, userId: stringerId, ...availableStringReference },
             select: { brand: true, model: true, gauge: true },
         })
         if (request.stringSource === 'shop' && !reference) throw new ActionError('Ce cordage n’est plus disponible : choisissez-en un autre')

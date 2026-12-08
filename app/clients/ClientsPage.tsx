@@ -1,3 +1,4 @@
+import { balanceLabel, customerBalances, paymentSelect } from '@/lib/customer-balance'
 import Link from 'next/link'
 import { db } from '@/lib/db'
 import { Header } from '@/components/header'
@@ -6,7 +7,7 @@ import { Input } from '@/components/input'
 import { Button } from '@/components/button'
 import { requireRole } from '@/lib/auth'
 import { pageStyles } from '@/lib/styles'
-import { customerDisplayName, customerMatchesSearch, formatEuros } from '@/lib/domain'
+import { customerDisplayName, customerMatchesSearch } from '@/lib/domain'
 
 export default async function ClientsPage({
     searchParams,
@@ -17,7 +18,7 @@ export default async function ClientsPage({
     const searchValue = (await searchParams).search
     const search = typeof searchValue === 'string' ? searchValue.trim().slice(0, 80) : ''
 
-    const [customers, activity, unpaid] = await Promise.all([
+    const [customers, activity, payments] = await Promise.all([
         db.customer.findMany({
             where: { userId },
             orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
@@ -29,15 +30,14 @@ export default async function ClientsPage({
             _count: { _all: true },
             _max: { createdAt: true },
         }),
-        db.racketJob.groupBy({
-            by: ['customerId'],
-            where: { userId, isPaid: false },
-            _sum: { price: true },
+        db.racketJob.findMany({
+            where: { userId },
+            select: { customerId: true, ...paymentSelect },
         }),
     ])
 
     const activityByCustomer = new Map(activity.map((row) => [row.customerId, row]))
-    const unpaidByCustomer = new Map(unpaid.map((row) => [row.customerId, row._sum.price ?? 0]))
+    const balances = customerBalances(payments)
     const visibleCustomers = search ? customers.filter((customer) => customerMatchesSearch(customer, search)) : customers
 
     return (
@@ -70,7 +70,7 @@ export default async function ClientsPage({
                     <ul className="divide-y divide-line border border-line bg-surface">
                         {visibleCustomers.map((customer) => {
                             const stats = activityByCustomer.get(customer.id)
-                            const due = unpaidByCustomer.get(customer.id) ?? 0
+                            const balance = balances.get(customer.id) ?? 0
                             const jobCount = stats?._count._all ?? 0
                             return (
                                 <li key={customer.id}>
@@ -82,7 +82,7 @@ export default async function ClientsPage({
                                         <span className="flex gap-4 text-xs text-muted tabular-nums">
                                             <span>{jobCount} pose{jobCount > 1 ? 's' : ''}</span>
                                             {stats?._max.createdAt && <span>Dernière : {stats._max.createdAt.toLocaleDateString('fr-FR')}</span>}
-                                            {due > 0 && <span className="font-bold text-orange-700 dark:text-orange-400">Reste dû : {formatEuros(due)}</span>}
+                                            <span className={balance > 0 ? "font-bold text-emerald-700 dark:text-emerald-400" : balance < 0 ? "font-bold text-red-700 dark:text-red-300" : undefined}>{balanceLabel(balance)}</span>
                                         </span>
                                     </Link>
                                 </li>

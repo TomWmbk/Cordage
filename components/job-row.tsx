@@ -1,12 +1,14 @@
 'use client'
 
-import { toggleJobStatus } from '@/app/actions'
+import { setJobPayment, toggleJobStatus } from '@/app/actions'
+import { Input } from '@/components/input'
+import { paymentForJob } from '@/lib/customer-balance'
 import { Button } from '@/components/button'
 import { Hammer, Euro, CheckCircle2, Clock, PackageCheck, UserRound, Pencil, MessageCircle } from 'lucide-react'
 import Link from 'next/link'
 import { DeleteJobButton } from '@/components/delete-job-button'
-import { cn } from "../lib/utils"
-import { canToggleJobStatus, customerDisplayName, whatsappLink, type JobStatusField } from '@/lib/domain'
+import { cn, onFormSubmit } from '../lib/utils'
+import { canToggleJobStatus, customerDisplayName, formatEuros, whatsappLink, type JobStatusField } from '@/lib/domain'
 import { racketReadyEmail } from '@/lib/notifications'
 import { useSession } from 'next-auth/react'
 import { useState, useTransition } from 'react'
@@ -27,6 +29,8 @@ interface JobRowProps {
         price: number
         createdAt: Date | string
         isDone: boolean
+        receivedCents: number | null
+        creditAppliedCents: number
         isPaid: boolean
         isReturned: boolean
         stringName: string | null
@@ -38,10 +42,13 @@ export function JobRow({ job }: JobRowProps) {
     const [isPending, startTransition] = useTransition()
     const [error, setError] = useState('')
     const [notice, setNotice] = useState('')
+    const [paymentOpen, setPaymentOpen] = useState(false)
+    const payment = paymentForJob(job)
     const { data: session } = useSession()
     const readyLink = job.isDone && !job.isReturned && job.customer.phone
         ? whatsappLink(job.customer.phone, racketReadyEmail({
             ...job,
+            price: payment.dueCents / 100,
             customerFirstName: job.customer.firstName,
             atelierName: session?.user?.name ?? 'Votre cordeur',
             canReply: false,
@@ -60,12 +67,29 @@ export function JobRow({ job }: JobRowProps) {
         setNotice('')
         startTransition(async () => {
             try {
-                const result = await toggleJobStatus(job.id, field)
+                const result = await toggleJobStatus(job.id, field, !job[field])
                 if (!result.ok) setError(result.error)
                 else if (result.data.notification === 'sent') setNotice('Client prévenu par e-mail.')
                 else if (result.data.notification === 'failed') setError('Raquette marquée faite, mais l’e-mail au client n’a pas pu partir.')
             } catch {
                 setError('Mise à jour impossible. Réessayez.')
+            }
+        })
+    }
+
+    const savePayment = async (formData: FormData) => {
+        setError('')
+        setNotice('')
+        startTransition(async () => {
+            try {
+                const result = await setJobPayment(job.id, formData)
+                if (!result.ok) setError(result.error)
+                else {
+                    setPaymentOpen(false)
+                    setNotice('Encaissement enregistré.')
+                }
+            } catch {
+                setError('Encaissement impossible. Réessayez.')
             }
         })
     }
@@ -126,6 +150,23 @@ export function JobRow({ job }: JobRowProps) {
                     <div className="mt-3 flex max-w-40 gap-1" aria-hidden="true">
                         {steps.map((complete, index) => <span key={index} className={cn('h-1 flex-1 transition-colors duration-300', complete ? 'bg-acid' : 'bg-ink/10 dark:bg-white/10')} />)}
                     </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                        {payment.creditCents > 0 && <span>Crédit utilisé {formatEuros(payment.creditCents / 100)}</span>}
+                        {payment.receivedCents > 0 && <span>Reçu {formatEuros(payment.receivedCents / 100)}</span>}
+                        {payment.dueCents > 0 && <span>Reste à régler {formatEuros(payment.dueCents / 100)}</span>}
+                        <button type="button" aria-expanded={paymentOpen} onClick={() => setPaymentOpen(!paymentOpen)} className="font-semibold text-ink underline underline-offset-4 dark:text-white">
+                            {paymentOpen ? 'Fermer' : payment.receivedCents > 0 ? 'Corriger le montant reçu' : 'Saisir le montant reçu'}
+                        </button>
+                    </div>
+                    {paymentOpen && (
+                        <form onSubmit={onFormSubmit(savePayment)} className="mt-2 flex flex-wrap items-end gap-2">
+                            <label className="grid gap-1 text-xs">
+                                Total reçu pour cette pose (€)
+                                <Input name="received" inputMode="decimal" defaultValue={(payment.receivedCents / 100 || payment.dueCents / 100).toFixed(2)} required className="h-9 w-36" />
+                            </label>
+                            <Button size="sm" type="submit" disabled={isPending}>Enregistrer</Button>
+                        </form>
+                    )}
                     {error && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{error}</p>}
                     {notice && <p role="status" className="mt-2 text-sm text-ink dark:text-white">{notice}</p>}
                     {readyLink && (
@@ -162,7 +203,10 @@ export function JobRow({ job }: JobRowProps) {
                 <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => toggle('isPaid')}
+                    onClick={() => {
+                        if (job.isPaid && (payment.creditCents > 0 || payment.receivedCents > Math.round(job.price * 100))) setPaymentOpen(true)
+                        else toggle('isPaid')
+                    }}
                     disabled={isPending}
                     aria-label={job.isPaid ? 'Marquer comme non payé' : 'Marquer comme payé'}
                     aria-pressed={job.isPaid}
