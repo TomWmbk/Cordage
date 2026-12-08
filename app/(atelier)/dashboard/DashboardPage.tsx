@@ -1,6 +1,5 @@
 import { availableStringReference } from '@/lib/reel-stock'
 import { db as prisma } from '@/lib/db'
-import { Header } from '@/components/header'
 import { NewJobForm, type EditableJob } from '@/components/new-job-form'
 import { JobRow } from '@/components/job-row'
 import { pageStyles } from '@/lib/styles'
@@ -62,55 +61,51 @@ export default async function DashboardPage({
     const editingJob = jobToEdit ? toEditableJob(jobToEdit, stringReferences, laborPrice) : undefined
 
     return (
-        <div className={pageStyles.wrapper}>
-            <Header />
+        <main className={pageStyles.container}>
+            {pendingRequests > 0 && (
+                <Link href="/demandes" className="mb-6 flex items-center justify-between gap-3 border-l-2 border-acid bg-acid/12 px-4 py-3 text-sm font-semibold text-ink hover:bg-acid/20 dark:text-white">
+                    <span>{pendingRequests === 1 ? '1 demande client en attente' : `${pendingRequests} demandes clients en attente`}</span>
+                    <span aria-hidden="true">Voir →</span>
+                </Link>
+            )}
+            <PageIntro
+                eyebrow="File active"
+                title="Plan de travail"
+                description="Ajoutez une raquette, puis faites-la avancer jusqu’au retour client."
+            />
 
-            <main className={pageStyles.container}>
-                {pendingRequests > 0 && (
-                    <Link href="/demandes" className="mb-6 flex items-center justify-between gap-3 border-l-2 border-acid bg-acid/12 px-4 py-3 text-sm font-semibold text-ink hover:bg-acid/20 dark:text-white">
-                        <span>{pendingRequests === 1 ? '1 demande client en attente' : `${pendingRequests} demandes clients en attente`}</span>
-                        <span aria-hidden="true">Voir →</span>
-                    </Link>
-                )}
-                <PageIntro
-                    eyebrow="File active"
-                    title="Plan de travail"
-                    description="Ajoutez une raquette, puis faites-la avancer jusqu’au retour client."
-                />
+            {/* New Job Section */}
+            <section className="motion-enter-delayed mb-14">
+                <NewJobForm brands={brands} key={editingJob?.id ?? 'new'} stringReferences={stringReferences} laborPrice={laborPrice} editingJob={editingJob} />
+            </section>
 
-                {/* New Job Section */}
-                <section className="motion-enter-delayed mb-14">
-                    <NewJobForm brands={brands} key={editingJob?.id ?? 'new'} stringReferences={stringReferences} laborPrice={laborPrice} editingJob={editingJob} />
-                </section>
+            {/* Active Jobs Section */}
+            <section>
+                <div className={pageStyles.sectionHeader}>
+                    <h2 className={pageStyles.sectionTitle}>Raquettes en cours</h2>
+                    <span className={pageStyles.countBadge}>
+                        {activeJobs.length}
+                    </span>
+                </div>
 
-                {/* Active Jobs Section */}
-                <section>
-                    <div className={pageStyles.sectionHeader}>
-                        <h2 className={pageStyles.sectionTitle}>Raquettes en cours</h2>
-                        <span className={pageStyles.countBadge}>
-                            {activeJobs.length}
-                        </span>
-                    </div>
+                <div className="space-y-4">
+                    {activeJobs.length === 0 ? (
+                        <div className={pageStyles.emptyState}>
+                            <p className="font-display text-2xl font-bold uppercase text-ink dark:text-white">Plan de travail dégagé</p>
+                            <p className="mt-2">La prochaine raquette apparaîtra ici.</p>
+                        </div>
+                    ) : (
+                        activeJobs.map((job) => (
+                            <JobRow key={job.id} job={{
+                                ...job,
+                                createdAt: job.createdAt.toISOString()
+                            }} />
+                        ))
+                    )}
+                </div>
+            </section>
 
-                    <div className="space-y-4">
-                        {activeJobs.length === 0 ? (
-                            <div className={pageStyles.emptyState}>
-                                <p className="font-display text-2xl font-bold uppercase text-ink dark:text-white">Plan de travail dégagé</p>
-                                <p className="mt-2">La prochaine raquette apparaîtra ici.</p>
-                            </div>
-                        ) : (
-                            activeJobs.map((job) => (
-                                <JobRow key={job.id} job={{
-                                    ...job,
-                                    createdAt: job.createdAt.toISOString()
-                                }} />
-                            ))
-                        )}
-                    </div>
-                </section>
-
-            </main>
-        </div>
+        </main>
     )
 }
 

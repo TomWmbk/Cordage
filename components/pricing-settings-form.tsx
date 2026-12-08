@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { Save, Wrench } from 'lucide-react'
-import { updatePricingSettings } from '@/app/settings/actions'
+import { updatePricingSettings } from '@/app/(atelier)/settings/actions'
 import { Button } from '@/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/card'
 import { Input } from '@/components/input'

@@ -1,7 +1,6 @@
 import { availableStringReference } from '@/lib/reel-stock'
 import Link from 'next/link'
 import { db } from '@/lib/db'
-import { Header } from '@/components/header'
 import { PageIntro } from '@/components/page-intro'
 import { StringingRequestForm } from '@/components/stringing-request-form'
 import { requireRole } from '@/lib/auth'
@@ -42,23 +41,20 @@ export default async function StringingRequestPage() {
     })))
 
     return (
-        <div className={pageStyles.wrapper}>
-            <Header />
-            <main className={pageStyles.container}>
-                <PageIntro
-                    eyebrow="Espace client"
-                    title="Demander un cordage"
-                    description="Décrivez votre raquette : votre cordeur reçoit la demande et l’accepte ou non."
-                />
-                {stringers.length === 0 ? (
-                    <div className={pageStyles.emptyState}>
-                        <p className="font-display text-2xl font-bold uppercase text-ink dark:text-white">Aucun cordeur lié</p>
-                        <p className="mt-2">Ajoutez d’abord votre cordeur depuis <Link href="/player" className="font-semibold underline">votre espace</Link>.</p>
-                    </div>
-                ) : (
-                    <StringingRequestForm stringers={stringers} />
-                )}
-            </main>
-        </div>
+        <main className={pageStyles.container}>
+            <PageIntro
+                eyebrow="Espace client"
+                title="Demander un cordage"
+                description="Décrivez votre raquette : votre cordeur reçoit la demande et l’accepte ou non."
+            />
+            {stringers.length === 0 ? (
+                <div className={pageStyles.emptyState}>
+                    <p className="font-display text-2xl font-bold uppercase text-ink dark:text-white">Aucun cordeur lié</p>
+                    <p className="mt-2">Ajoutez d’abord votre cordeur depuis <Link href="/player" className="font-semibold underline">votre espace</Link>.</p>
+                </div>
+            ) : (
+                <StringingRequestForm stringers={stringers} />
+            )}
+        </main>
     )
 }
