@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/card'
 import { Button } from '@/components/button'
 import { Input } from '@/components/input'
 import { Plus, Pencil, Trash2, X, Search, CircleDotDashed } from 'lucide-react'
-import { addReelPurchase, createStringReference, updateStringReference, deleteStringReference } from '@/app/(atelier)/stock/actions'
+import { addReelPurchase, cancelReelPurchase, createStringReference, updateStringReference, deleteStringReference } from '@/app/(atelier)/stock/actions'
 import { stockLevel, summarizeReels } from '@/lib/reel-stock'
 import { formatEuros } from '@/lib/domain'
 import { inputStyles } from '@/lib/styles'
@@ -40,6 +40,8 @@ export function StockManager({ initialStrings }: { initialStrings: StringReferen
     const [submitting, setSubmitting] = useState(false)
     const lastPurchase = editingString?.purchases.at(-1)
     const purchasePrice = lastPurchase ? lastPurchase.purchaseCents / 100 : editingString?.reelCost ?? ''
+    const [cancellingReelId, setCancellingReelId] = useState<number | null>(null)
+    const [purchaseFeedback, setPurchaseFeedback] = useState<{ referenceId: number; message: string; error: boolean } | null>(null)
     const closeButtonRef = useRef<HTMLButtonElement>(null)
 
     const filteredStrings = initialStrings.filter(s =>
@@ -74,6 +76,25 @@ export function StockManager({ initialStrings }: { initialStrings: StringReferen
             if (!result.ok) alert(result.error)
         } catch {
             alert('Suppression impossible. Réessayez.')
+        }
+    }
+
+    const handleCancelPurchase = async (reference: StringReference, reel: StringReference['purchases'][number]) => {
+        if (!confirm(`Annuler l’achat de cette bobine de ${reference.brand} ${reference.model} à ${formatEuros(reel.purchaseCents / 100)} ?`)) return
+
+        setCancellingReelId(reel.id)
+        setPurchaseFeedback(null)
+        try {
+            const result = await cancelReelPurchase(reference.id, reel.id)
+            setPurchaseFeedback({
+                referenceId: reference.id,
+                error: !result.ok,
+                message: result.ok ? 'Achat annulé.' : result.error,
+            })
+        } catch {
+            setPurchaseFeedback({ referenceId: reference.id, error: true, message: 'Impossible d’annuler cet achat. Réessayez.' })
+        } finally {
+            setCancellingReelId(null)
         }
     }
 
@@ -181,10 +202,22 @@ export function StockManager({ initialStrings }: { initialStrings: StringReferen
                                         <summary className="cursor-pointer font-semibold">Historique des bobines ({str.purchases.length})</summary>
                                         <ul className="mt-2 space-y-1">
                                             {[...str.purchases].reverse().map((reel) => (
-                                                <li key={reel.id}>{new Date(reel.createdAt).toLocaleDateString('fr-FR', { timeZone: 'UTC' })} · {formatEuros(reel.purchaseCents / 100)} · {reel.remaining}/{reel.capacity} poses</li>
+                                                <li key={reel.id} className="flex flex-wrap items-center justify-between gap-x-2 border-b border-line py-1">
+                                                    <span>{new Date(reel.createdAt).toLocaleDateString('fr-FR', { timeZone: 'UTC' })} · {formatEuros(reel.purchaseCents / 100)} · {reel.remaining}/{reel.capacity} poses</span>
+                                                    {reel.remaining === reel.capacity && (
+                                                        <Button type="button" size="sm" variant="ghost" disabled={cancellingReelId !== null} onClick={() => handleCancelPurchase(str, reel)} className="text-xs text-red-700 dark:text-red-300">
+                                                            {cancellingReelId === reel.id ? 'Annulation…' : 'Annuler l’achat'}
+                                                        </Button>
+                                                    )}
+                                                </li>
                                             ))}
                                         </ul>
                                     </details>
+                                )}
+                                {purchaseFeedback?.referenceId === str.id && (
+                                    <p role={purchaseFeedback.error ? 'alert' : 'status'} className={`mt-2 text-xs ${purchaseFeedback.error ? 'text-red-700 dark:text-red-300' : 'text-muted'}`}>
+                                        {purchaseFeedback.message}
+                                    </p>
                                 )}
                             </CardContent>
                         </Card>
