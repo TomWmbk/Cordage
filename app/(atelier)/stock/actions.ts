@@ -120,6 +120,36 @@ export async function addReelPurchase(referenceId: number, formData: FormData) {
     })
 }
 
+export async function cancelReelPurchase(referenceId: number, reelId: number) {
+    const { id: userId } = await requireRole('stringer')
+
+    return runAction(async () => {
+        if (![referenceId, reelId].every((id) => Number.isSafeInteger(id) && id > 0)) {
+            throw new ActionError('Bobine invalide')
+        }
+
+        await prisma.$transaction(async (transaction) => {
+            const { count } = await transaction.reelPurchase.deleteMany({
+                where: {
+                    id: reelId,
+                    stringReferenceId: referenceId,
+                    stringReference: { userId },
+                    remaining: { equals: transaction.reelPurchase.fields.capacity },
+                    jobs: { none: {} },
+                },
+            })
+            if (count === 0) throw new ActionError('Cette bobine a déjà servi ou n’existe plus. Actualisez le stock.')
+
+            await transaction.stringReference.updateMany({
+                where: { id: referenceId, userId, purchases: { none: {} } },
+                data: { isInStock: false, lowStockNotifiedAt: null },
+            })
+        })
+
+        revalidateStock()
+    })
+}
+
 function revalidateStock() {
     revalidatePath('/stock')
     revalidatePath('/dashboard')
