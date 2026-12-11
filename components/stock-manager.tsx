@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Card, CardContent } from '@/components/card'
 import { Button } from '@/components/button'
 import { Input } from '@/components/input'
@@ -231,7 +232,7 @@ export function StockManager({ initialStrings }: { initialStrings: StringReferen
                 </div>
             )}
 
-            {modal && (
+            {modal && createPortal((
                 <div
                     className="fixed inset-0 z-50 flex items-center justify-center bg-[#171c19]/70 p-4 backdrop-blur-sm motion-enter"
                     onClick={() => setModal(null)}
@@ -351,7 +352,7 @@ export function StockManager({ initialStrings }: { initialStrings: StringReferen
                         )}
                     </div>
                 </div>
-            )}
+            ), document.body)}
         </div>
     )
 }

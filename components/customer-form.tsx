@@ -25,16 +25,14 @@ const labelStyle = 'block text-sm font-semibold text-ink dark:text-white'
 export function CustomerForm({ customer }: { customer: Customer }) {
     const router = useRouter()
     const [error, setError] = useState('')
-    const [success, setSuccess] = useState('')
     const [pending, setPending] = useState(false)
 
     const handleSubmit = async (formData: FormData) => {
         setError('')
-        setSuccess('')
         setPending(true)
         try {
             const result = await updateCustomer(customer.id, formData)
-            if (result.ok) setSuccess('Fiche client enregistrée.')
+            if (result.ok) router.push('/clients')
             else setError(result.error)
         } catch {
             setError('Impossible d’enregistrer la fiche. Réessayez.')
@@ -96,7 +94,6 @@ export function CustomerForm({ customer }: { customer: Customer }) {
                     </div>
                     <div className="space-y-3 md:col-span-2">
                         {error && <p role="alert" className="border-l-2 border-red-500 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
-                        {success && <p role="status" className="border-l-2 border-acid bg-acid/12 px-4 py-3 text-sm text-ink dark:text-white">{success}</p>}
                         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
                             <Button type="button" variant="ghost" disabled={pending} onClick={handleDelete} className="gap-2 text-red-700 dark:text-red-300">
                                 <Trash2 className="h-4 w-4" aria-hidden="true" />

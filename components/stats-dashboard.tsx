@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/card'
 import { Wallet, History, X, Calendar } from 'lucide-react'
 import { kpiStyles } from '@/lib/styles'
@@ -157,7 +158,7 @@ export function StatsDashboard({ jobs }: StatsDashboardProps) {
             </div>
 
             {/* Modal */}
-            {activeModalMetric && (
+            {activeModalMetric && createPortal((
                 <div
                     className="fixed inset-0 z-50 flex items-center justify-center bg-[#171c19]/70 p-4 backdrop-blur-sm motion-enter"
                     onClick={() => setActiveModalMetric(null)}
@@ -291,7 +292,7 @@ export function StatsDashboard({ jobs }: StatsDashboardProps) {
                         </div>
                     </div>
                 </div>
-            )}
+            ), document.body)}
         </>
     )
 }
