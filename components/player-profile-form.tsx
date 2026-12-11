@@ -37,7 +37,7 @@ export function PlayerProfileForm({ profile, reference }: { profile: Profile; re
         <Card id="profile" className="sport-panel scroll-mt-24">
             <CardHeader className="border-b border-line bg-ink px-5 py-4 text-white dark:bg-surface-strong">
                 <CardTitle as="h2" className="flex items-center gap-2 font-display text-2xl font-bold uppercase tracking-tight">
-                    <UserRound className="h-5 w-5 text-acid" aria-hidden="true" />
+                    <UserRound className="h-5 w-5 text-acid-soft" aria-hidden="true" />
                     Ma fiche
                 </CardTitle>
             </CardHeader>

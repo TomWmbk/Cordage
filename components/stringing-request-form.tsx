@@ -22,7 +22,7 @@ type Stringer = {
 }
 
 const labelStyle = 'mb-2 block text-xs font-bold uppercase tracking-wide text-muted'
-const sourceStyle = 'flex min-h-16 items-center gap-3 border border-line bg-surface-strong px-4 py-3 text-sm transition-colors peer-checked:border-ink peer-checked:bg-ink peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-acid dark:peer-checked:border-acid dark:peer-checked:bg-acid dark:peer-checked:text-acid-ink'
+const sourceStyle = 'flex min-h-16 items-center gap-3 border border-line bg-surface-strong px-4 py-3 text-sm transition-colors peer-checked:border-ink peer-checked:bg-ink peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-acid dark:peer-checked:border-foreground dark:peer-checked:bg-foreground dark:peer-checked:text-background'
 
 export function StringingRequestForm({ stringers }: { stringers: Stringer[] }) {
     const router = useRouter()

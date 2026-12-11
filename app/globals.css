@@ -9,8 +9,11 @@
   --surface-strong: #ffffff;
   --line: #d8d5cc;
   --muted: #696e69;
-  --accent: #c8ef32;
-  --accent-ink: #182006;
+  --accent: #1e6b3c;
+  --accent-ink: #ffffff;
+  --accent-soft: #9ed3a9;
+  --greenset: #2462a6;
+  --clay: #c4501f;
 }
 
 @theme inline {
@@ -24,19 +27,25 @@
   --color-muted: var(--muted);
   --color-acid: var(--accent);
   --color-acid-ink: var(--accent-ink);
+  --color-acid-soft: var(--accent-soft);
+  --color-greenset: var(--greenset);
+  --color-clay: var(--clay);
   --font-sans: var(--font-manrope);
   --font-display: var(--font-barlow-condensed);
 }
 
 .dark {
-  --background: #111512;
-  --foreground: #f4f2e9;
-  --surface: #181d19;
-  --surface-strong: #202620;
-  --line: #353b35;
-  --muted: #a2aaa2;
-  --accent: #c8ef32;
-  --accent-ink: #151b05;
+  --background: #0e1110;
+  --foreground: #eceae2;
+  --surface: #181c1a;
+  --surface-strong: #222825;
+  --line: #2e3430;
+  --muted: #9aa29b;
+  --accent: #8fc79b;
+  --accent-ink: #0e1110;
+  --accent-soft: #8fc79b;
+  --greenset: #7fa9e0;
+  --clay: #e07a4f;
 }
 
 * {
@@ -203,4 +212,43 @@ select {
     animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
   }
+}
+
+.status-dot {
+  position: relative;
+  display: inline-flex;
+  height: 2.25rem;
+  width: 2.25rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  transition: background-color .42s cubic-bezier(.16, 1, .3, 1), box-shadow .42s;
+}
+
+.status-dot--todo { box-shadow: inset 0 0 0 3px var(--clay); }
+.status-dot--ready { background: var(--accent); }
+.status-dot--returned { background: var(--greenset); }
+.status-dot--done { background: var(--foreground); color: var(--background); }
+
+.status-dot--returned::before,
+.status-dot--returned::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--greenset);
+  animation: status-wave 2s cubic-bezier(.16, 1, .3, 1) infinite;
+}
+
+.status-dot--returned::after { animation-delay: 1s; }
+
+@keyframes status-wave {
+  from { transform: scale(1); opacity: .45; }
+  to { transform: scale(2.2); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-dot--returned::before,
+  .status-dot--returned::after { animation: none; opacity: 0; }
 }

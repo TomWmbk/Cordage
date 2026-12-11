@@ -17,7 +17,7 @@ export function AuthShell({ eyebrow, title, description, children }: {
                 <div className="pointer-events-none absolute inset-x-6 top-24 h-[62%] text-stone-300 opacity-60"><RacketGraphic /></div>
                 <div className="court-lines absolute inset-0 opacity-20" />
                 <div className="relative z-10 max-w-sm">
-                    <p className="eyebrow mb-3 !text-acid">Atelier en ligne</p>
+                    <p className="eyebrow mb-3 !text-acid-soft">Atelier en ligne</p>
                     <p className="font-display text-6xl font-bold uppercase leading-[.82] tracking-tight">Prêt pour la prochaine raquette.</p>
                     <div className="mt-8 h-1 w-24 bg-acid" />
                 </div>

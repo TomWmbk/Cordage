@@ -63,7 +63,7 @@ export function AccountSecurityForm({ isPlayer = false }: { isPlayer?: boolean }
             <Card className="sport-panel">
                 <CardHeader className="border-b border-line bg-ink px-5 py-4 text-white dark:bg-surface-strong">
                     <CardTitle as="h2" className="flex items-center gap-2 font-display text-2xl font-bold uppercase tracking-tight">
-                        <KeyRound className="h-5 w-5 text-acid" aria-hidden="true" />
+                        <KeyRound className="h-5 w-5 text-acid-soft" aria-hidden="true" />
                         Mot de passe
                     </CardTitle>
                 </CardHeader>

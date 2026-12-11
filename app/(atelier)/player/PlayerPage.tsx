@@ -67,7 +67,7 @@ export default async function PlayerPage() {
                 title={`Bonjour ${player.firstName ?? player.username}`}
                 description="Suivez vos raquettes, vos cordeurs et vos demandes de cordage."
                 action={stringers.length > 0 ? (
-                    <Link href="/player/demande" className="inline-flex h-11 items-center gap-2 border border-ink bg-ink px-4 text-sm font-bold text-white shadow-[3px_3px_0_var(--accent)] dark:border-acid dark:bg-acid dark:text-acid-ink">
+                    <Link href="/player/demande" className="inline-flex h-11 items-center gap-2 border border-ink bg-ink px-4 text-sm font-bold text-white shadow-[3px_3px_0_var(--accent)] dark:border-foreground dark:bg-foreground dark:text-background">
                         <Send className="h-4 w-4" aria-hidden="true" /> Demander un cordage
                     </Link>
                 ) : undefined}

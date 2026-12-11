@@ -199,9 +199,9 @@ export function NewJobForm({
             <CardHeader className="border-b border-line bg-ink px-5 py-4 text-white dark:bg-surface-strong">
                 <CardTitle as="h2" className="flex items-center justify-between gap-3 font-display text-2xl font-bold uppercase tracking-tight">
                     {editingJob ? (
-                        <span className="flex items-center gap-2"><Pencil className="h-5 w-5 text-acid" /> Modifier la pose</span>
+                        <span className="flex items-center gap-2"><Pencil className="h-5 w-5 text-acid-soft" /> Modifier la pose</span>
                     ) : (
-                        <span className="flex items-center gap-2"><Crosshair className="h-5 w-5 text-acid" /> Nouvelle pose</span>
+                        <span className="flex items-center gap-2"><Crosshair className="h-5 w-5 text-acid-soft" /> Nouvelle pose</span>
                     )}
                     <span className="hidden text-xs font-semibold tracking-[.16em] text-stone-400 sm:inline">{editingJob ? customerDisplayName(editingJob) : 'Entrée atelier'}</span>
                 </CardTitle>
@@ -225,7 +225,7 @@ export function NewJobForm({
                                     }}
                                     className="peer sr-only"
                                 />
-                                <span className="flex min-h-16 items-center gap-3 border border-line bg-surface-strong px-4 py-3 text-sm transition-colors peer-checked:border-ink peer-checked:bg-ink peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-acid dark:peer-checked:border-acid dark:peer-checked:bg-acid dark:peer-checked:text-acid-ink">
+                                <span className="flex min-h-16 items-center gap-3 border border-line bg-surface-strong px-4 py-3 text-sm transition-colors peer-checked:border-ink peer-checked:bg-ink peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-acid dark:peer-checked:border-foreground dark:peer-checked:bg-foreground dark:peer-checked:text-background">
                                     <PackageCheck className="h-5 w-5 shrink-0" aria-hidden="true" />
                                     <span><strong className="block">Bobine de l’atelier</strong><span className="text-xs opacity-70">Pose + prix du cordage</span></span>
                                 </span>
@@ -244,7 +244,7 @@ export function NewJobForm({
                                     }}
                                     className="peer sr-only"
                                 />
-                                <span className="flex min-h-16 items-center gap-3 border border-line bg-surface-strong px-4 py-3 text-sm transition-colors peer-checked:border-ink peer-checked:bg-ink peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-acid dark:peer-checked:border-acid dark:peer-checked:bg-acid dark:peer-checked:text-acid-ink">
+                                <span className="flex min-h-16 items-center gap-3 border border-line bg-surface-strong px-4 py-3 text-sm transition-colors peer-checked:border-ink peer-checked:bg-ink peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-acid dark:peer-checked:border-foreground dark:peer-checked:bg-foreground dark:peer-checked:text-background">
                                     <UserRound className="h-5 w-5 shrink-0" aria-hidden="true" />
                                     <span><strong className="block">Bobine du joueur</strong><span className="text-xs opacity-70">Pose uniquement</span></span>
                                 </span>

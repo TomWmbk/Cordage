@@ -90,7 +90,7 @@ export function Header({ username, isPlayer }: { username: string; isPlayer: boo
                                 className={cn(
                                     'relative flex min-h-14 flex-col items-center justify-center gap-1 rounded-sm border px-2 py-2 text-xs font-semibold transition-colors',
                                     isActive(pathname, href)
-                                        ? 'border-ink bg-ink text-white dark:border-acid dark:bg-acid dark:text-acid-ink'
+                                        ? 'border-ink bg-ink text-white dark:border-foreground dark:bg-foreground dark:text-background'
                                         : 'border-transparent text-muted hover:border-line hover:text-ink dark:hover:text-white'
                                 )}
                             >

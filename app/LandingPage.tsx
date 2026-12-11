@@ -45,7 +45,7 @@ export default async function LandingPage() {
                             L’atelier numérique qui garde vos poses, vos règlements et vos bobines parfaitement tendus.
                         </p>
                         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-                            <Link href="/login?role=stringer" className="group inline-flex h-13 items-center justify-between gap-8 border border-ink bg-ink px-5 text-sm font-bold text-white shadow-[5px_5px_0_var(--accent)] transition-all hover:-translate-y-1 hover:shadow-[8px_8px_0_var(--accent)] dark:border-acid dark:bg-acid dark:text-acid-ink">
+                            <Link href="/login?role=stringer" className="group inline-flex h-13 items-center justify-between gap-8 border border-ink bg-ink px-5 text-sm font-bold text-white shadow-[5px_5px_0_var(--accent)] transition-all hover:-translate-y-1 hover:shadow-[8px_8px_0_var(--accent)] dark:border-foreground dark:bg-foreground dark:text-background">
                                 Espace cordeur
                                 <ArrowUpRight className="h-5 w-5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                             </Link>
@@ -80,7 +80,7 @@ export default async function LandingPage() {
                             { icon: Gauge, value: 'Vue directe', label: 'activité et CA' },
                         ].map(({ icon: Icon, value, label }) => (
                             <div key={value} className="flex items-center gap-4 border-white/10 py-6 md:border-r md:px-6 first:pl-0 last:border-0">
-                                <Icon className="h-6 w-6 text-acid" />
+                                <Icon className="h-6 w-6 text-acid-soft" />
                                 <div><p className="font-display text-2xl font-bold uppercase leading-none">{value}</p><p className="mt-1 text-xs text-stone-400">{label}</p></div>
                             </div>
                         ))}

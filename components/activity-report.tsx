@@ -53,7 +53,7 @@ export function ActivityReport({ jobs }: { jobs: ActivityJob[] }) {
         <div className="border border-line bg-surface px-3 pt-4 sm:px-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <h3 className="text-sm font-semibold">{year === 'all' ? 'Évolution annuelle' : 'Évolution mensuelle'}</h3>
-                <div className="flex gap-1 bg-surface-strong p-1">{([['revenue','CA (€)'],['volume','Poses']] as const).map(([key,label])=><button key={key} type="button" aria-pressed={metric===key} onClick={()=>setMetric(key)} className={`px-3 py-1 text-xs transition-colors ${metric===key ? 'bg-ink text-white dark:bg-acid dark:text-acid-ink' : 'text-muted'}`}>{label}</button>)}</div>
+                <div className="flex gap-1 bg-surface-strong p-1">{([['revenue','CA (€)'],['volume','Poses']] as const).map(([key,label])=><button key={key} type="button" aria-pressed={metric===key} onClick={()=>setMetric(key)} className={`px-3 py-1 text-xs transition-colors ${metric===key ? 'bg-ink text-white dark:bg-foreground dark:text-background' : 'text-muted'}`}>{label}</button>)}</div>
             </div>
             <div className="h-48 w-full sm:h-56" role="img" aria-label={`Évolution du ${metric === 'revenue' ? 'CA' : 'nombre de poses'} en ${year === 'all' ? 'toutes années' : year}`}>
                 <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{width:320,height:192}}>

@@ -9,7 +9,7 @@ export const buttonVariants = cva(
     {
         variants: {
             variant: {
-                default: "border border-ink bg-ink text-white shadow-[3px_3px_0_var(--accent)] hover:-translate-y-0.5 hover:shadow-[5px_5px_0_var(--accent)] dark:border-acid dark:bg-acid dark:text-acid-ink",
+                default: "border border-ink bg-ink text-white hover:-translate-y-0.5 dark:border-foreground dark:bg-foreground dark:text-background",
                 destructive: "bg-red-500 text-slate-50 hover:bg-red-500/90",
                 outline:
                     "border border-line bg-surface-strong text-ink hover:border-ink hover:bg-surface dark:text-white dark:hover:border-acid",
@@ -90,6 +90,6 @@ export const kpiStyles = {
 
 export function roleTabStyle(active: boolean) {
     return active
-        ? 'bg-ink px-4 py-2.5 text-center text-white dark:bg-acid dark:text-acid-ink'
+        ? 'bg-ink px-4 py-2.5 text-center text-white dark:bg-foreground dark:text-background'
         : 'px-4 py-2.5 text-center text-muted hover:text-ink dark:hover:text-white'
 }

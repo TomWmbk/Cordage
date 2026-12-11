@@ -54,10 +54,8 @@ export function JobRow({ job }: JobRowProps) {
             canReply: false,
         }).text)
         : null
-    // Calculate progress
-    const steps = [job.isDone, job.isPaid, job.isReturned]
-    const completedSteps = steps.filter(Boolean).length
-    const progress = Math.round((completedSteps / 3) * 100)
+    const status = !job.isDone ? 'todo' : !job.isReturned ? 'ready' : job.isPaid ? 'done' : 'returned'
+    const statusLabel = { todo: 'À corder', ready: 'Prête à rendre', returned: 'Rendue, à encaisser', done: 'Terminée' }[status]
 
     const canToggleDone = canToggleJobStatus(job, 'isDone')
     const canToggleReturned = canToggleJobStatus(job, 'isReturned')
@@ -99,9 +97,11 @@ export function JobRow({ job }: JobRowProps) {
 
             {/* Left: Info */}
             <div className="flex w-full min-w-0 items-start gap-3 md:w-auto md:items-center md:gap-4">
-                <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center border border-ink bg-ink text-white dark:border-acid dark:bg-acid dark:text-acid-ink">
-                    <span className="font-display text-xl font-bold leading-none tabular-nums">{progress}</span>
-                    <span className="text-[9px] font-bold uppercase tracking-wider">avancée</span>
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center" title={statusLabel}>
+                    <span className={cn('status-dot', `status-dot--${status}`)}>
+                        {status === 'done' && <CheckCircle2 className="h-5 w-5" aria-hidden="true" />}
+                    </span>
+                    <span className="sr-only">{statusLabel}</span>
                 </div>
                 <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
@@ -147,9 +147,12 @@ export function JobRow({ job }: JobRowProps) {
                             })()}
                         </span>
                     </div>
-                    <div className="mt-3 flex max-w-40 gap-1" aria-hidden="true">
-                        {steps.map((complete, index) => <span key={index} className={cn('h-1 flex-1 transition-colors duration-300', complete ? 'bg-acid' : 'bg-ink/10 dark:bg-white/10')} />)}
-                    </div>
+                    <p className={cn('mt-2 text-xs font-bold', {
+                        todo: 'text-clay',
+                        ready: 'text-acid',
+                        returned: 'text-greenset',
+                        done: 'text-muted',
+                    }[status])}>{statusLabel}</p>
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
                         {payment.creditCents > 0 && <span>Crédit utilisé {formatEuros(payment.creditCents / 100)}</span>}
                         {payment.receivedCents > 0 && <span>Reçu {formatEuros(payment.receivedCents / 100)}</span>}

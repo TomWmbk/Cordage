@@ -72,7 +72,7 @@ export function AccountMenu({ username, isPlayer }: { username: string; isPlayer
                         href={isPlayer ? '/player#profile' : '/settings#profile'}
                         role="menuitem"
                         onClick={() => setOpen(false)}
-                        className="mt-1 flex min-h-11 items-center gap-3 px-3 py-2 text-sm font-semibold text-ink transition-colors hover:bg-acid focus-visible:bg-acid focus-visible:outline-none dark:text-white dark:hover:text-acid-ink dark:focus-visible:text-acid-ink"
+                        className="mt-1 flex min-h-11 items-center gap-3 px-3 py-2 text-sm font-semibold text-ink transition-colors hover:bg-acid/15 focus-visible:bg-acid/15 focus-visible:outline-none dark:text-white"
                     >
                         <Pencil className="h-4 w-4" aria-hidden="true" />
                         {isPlayer ? 'Modifier mon profil' : 'Modifier le nom d’utilisateur'}
