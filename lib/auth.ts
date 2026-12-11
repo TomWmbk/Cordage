@@ -27,7 +27,8 @@ export const getCurrentUser = cache(async function getCurrentUser() {
     })
 
     // Compte supprimé depuis un autre appareil : le proxy efface ce jeton orphelin.
-    if (!user) redirect('/login?expired=1')
+    // Jeton d'un autre compte (base recréée) : sans ça, proxy et page se renvoient en boucle.
+    if (!user || user.role !== session?.user?.role) redirect('/login?expired=1')
     return user
 })
 
