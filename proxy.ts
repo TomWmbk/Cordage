@@ -18,15 +18,17 @@ const rateLimiters = globalForRateLimit.cordageRateLimiters ?? {
 globalForRateLimit.cordageRateLimiters = rateLimiters
 
 async function loginIdentifier(request: NextRequest): Promise<string> {
-    const form = await request.clone().formData().catch(() => null)
-    const value = form?.get('username')
+    const isJson = request.headers.get('content-type')?.includes('application/json')
+    const value = isJson
+        ? (await request.clone().json().catch(() => null))?.username
+        : (await request.clone().formData().catch(() => null))?.get('username')
     return typeof value === 'string' ? value.trim().toLowerCase().slice(0, 254) : ''
 }
 
 export async function proxy(request: NextRequest) {
     const pathname = request.nextUrl.pathname
     const isRegistration = request.method === 'POST' && pathname === '/api/auth/register'
-    const isLogin = request.method === 'POST' && pathname === '/api/auth/callback/credentials'
+    const isLogin = request.method === 'POST' && (pathname === '/api/auth/callback/credentials' || pathname === '/api/mobile/login')
 
     if (isRegistration || isLogin) {
         const address = clientIdentifier(request.headers)

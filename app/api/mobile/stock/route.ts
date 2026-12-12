@@ -1,0 +1,45 @@
+import { NextResponse } from 'next/server'
+import { db } from '@/lib/db'
+import { requireRole } from '@/lib/auth'
+import { summarizeReels } from '@/lib/reel-stock'
+
+export const dynamic = 'force-dynamic'
+
+export async function GET() {
+    const { id: userId } = await requireRole('stringer')
+    const since = new Date(Date.now() - 56 * 24 * 60 * 60 * 1000)
+    const references = await db.stringReference.findMany({
+        where: { userId },
+        orderBy: [{ isInStock: 'desc' }, { brand: 'asc' }],
+        select: {
+            id: true, brand: true, model: true, gauge: true, type: true, price: true, isInStock: true,
+            purchases: { select: { capacity: true, remaining: true, purchaseCents: true } },
+            _count: { select: { purchases: true } },
+        },
+    })
+    const used = await db.racketJob.groupBy({
+        by: ['stringReferenceId'],
+        where: { userId, stringSource: 'shop', isDone: true, createdAt: { gte: since } },
+        _count: { _all: true },
+    })
+    const perWeek = new Map(used.map((row) => [row.stringReferenceId, row._count._all / 8]))
+
+    return NextResponse.json({
+        ok: true,
+        data: references.map((reference) => {
+            const { remaining, averageCost } = summarizeReels(reference.purchases)
+            const capacity = reference.purchases.filter((reel) => reel.remaining > 0).reduce((sum, reel) => sum + reel.capacity, 0)
+            return {
+                id: reference.id,
+                name: [reference.brand, reference.model, reference.gauge].filter(Boolean).join(' '),
+                type: reference.type,
+                price: reference.price,
+                isInStock: reference.isInStock,
+                remaining,
+                capacity,
+                costPerJob: averageCost,
+                jobsPerWeek: perWeek.get(reference.id) ?? 0,
+            }
+        }),
+    })
+}
