@@ -91,7 +91,7 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
 @Composable
 fun LoginScreen(vm: AppViewModel) {
     val p = LocalPalette.current
-    var server by remember { mutableStateOf(vm.session.server.ifBlank { "https://" }) }
+    var server by remember { mutableStateOf(vm.session.server.ifBlank { if (fr.cordage.app.BuildConfig.DEBUG) "http://10.0.2.2:3000" else "https://" }) }
     var username by remember { mutableStateOf(vm.session.username) }
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }

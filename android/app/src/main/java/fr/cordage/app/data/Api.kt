@@ -58,6 +58,7 @@ class Api(private val session: Session) {
         }
         response.use {
             if (it.code in 300..399 || it.code == 401 && path != "/api/mobile/login") throw SessionExpired()
+            if (it.code == 404) throw ApiError("Ce site n'a pas encore l'API mobile : déploie la dernière version.")
             val text = it.body?.string().orEmpty()
             val root = runCatching { json.parseToJsonElement(text) as JsonObject }.getOrNull()
                 ?: throw ApiError("Réponse inattendue du serveur (${it.code})")
