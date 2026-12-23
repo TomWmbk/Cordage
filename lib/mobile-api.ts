@@ -30,6 +30,17 @@ export async function mobileLogin(identifier: unknown, password: unknown) {
     return null
 }
 
+// Comme sur le site : signalé seulement après un mot de passe correct.
+export async function isPlayerLogin(identifier: unknown, password: unknown) {
+    if (typeof identifier !== 'string' || typeof password !== 'string' || !identifier.trim() || !password) return false
+
+    for (const where of loginLookups(identifier, 'player')) {
+        const user = await db.user.findFirst({ where })
+        if (user) return bcrypt.compare(password, user.password)
+    }
+    return false
+}
+
 // Les cases cochées du site valent "on" : true devient "on", false est omis.
 export function toFormData(body: Record<string, unknown>) {
     const form = new FormData()

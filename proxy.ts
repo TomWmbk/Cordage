@@ -94,5 +94,6 @@ export const config = {
         '/register',
         '/api/auth/register',
         '/api/auth/callback/credentials',
+        '/api/mobile/login',
     ],
 }
