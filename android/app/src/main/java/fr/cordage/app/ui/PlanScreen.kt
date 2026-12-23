@@ -29,6 +29,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -97,7 +107,7 @@ fun JobCard(job: Job, closing: Boolean, onToggle: (Step) -> Unit, onOpen: () -> 
         Pastille(job, pulse = closing)
         Column(Modifier.weight(1f).clickable(onClick = onOpen)) {
             Text(job.customerName.uppercase(), style = Type.name, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${job.sport} · ${job.tension} kg · ${euro(job.price)}", style = Type.small, color = p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${job.sport} · ${job.tension} kg${if (job.hybrid) " · hybride" else ""}", style = Type.small, color = p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(state, style = Type.label, color = color, maxLines = 2)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -109,20 +119,45 @@ fun JobCard(job: Job, closing: Boolean, onToggle: (Step) -> Unit, onOpen: () -> 
 }
 
 @Composable
-fun JobDetail(job: Job, onToggle: (Step) -> Unit, onCustomer: () -> Unit, onWhatsApp: (() -> Unit)?, onDelete: () -> Unit) {
+fun JobDetail(
+    job: Job,
+    onToggle: (Step) -> Unit,
+    onCustomer: () -> Unit,
+    onWhatsApp: ((String) -> Unit)?,
+    onEdit: () -> Unit,
+    onReceived: (String, (String) -> Unit) -> Unit,
+    onDelete: () -> Unit,
+) {
     val p = LocalPalette.current
     val (state, color) = stateOf(job)
-    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+    var payment by remember { mutableStateOf(false) }
+    var received by remember(job.id, job.receivedCents) { mutableStateOf(if (job.receivedCents > 0) fmtMoney(job.receivedCents) else "") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Pastille(job, size = 54.dp)
             Column {
                 Text(job.customerName.uppercase(), style = Type.title.copy(fontSize = 28.sp), color = p.ink)
-                Text(job.racket, style = Type.small, color = p.muted)
-                Text("${job.sport} · ${job.tension} kg · ${job.stringName ?: "Cordage"} · ${euro(job.price)}", style = Type.small, color = p.muted)
+                Text(listOf(job.sport, job.racket).filter { it.isNotBlank() }.joinToString(" · "), style = Type.small, color = p.muted)
                 Text(state, style = Type.label, color = color)
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
+        Panel {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                DetailLine(if (job.hybrid) "Tension (montants / travers)" else "Tension", "${job.tension} kg")
+                if (job.hybrid) {
+                    val (mains, crosses) = (job.stringName ?: "").split(" / ", limit = 2).let { it.getOrElse(0) { "" } to it.getOrElse(1) { "" } }
+                    DetailLine("Montants", mains)
+                    DetailLine("Travers", crosses)
+                } else DetailLine("Cordage", job.stringName ?: "Cordage atelier")
+                DetailLine("Prix", euro(job.price) + if (job.discount > 0) " (remise ${euro(job.discount)})" else "")
+                DetailLine("Reçu", euroCents(job.receivedCents) + if (job.dueCents > 0) " · reste ${euroCents(job.dueCents)}" else "")
+            }
+        }
+        Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Step.entries.forEach { step ->
                 val on = job.has(step)
@@ -131,12 +166,48 @@ fun JobDetail(job: Job, onToggle: (Step) -> Unit, onCustomer: () -> Unit, onWhat
             }
         }
         Spacer(Modifier.height(10.dp))
+        if (payment) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(received, { received = it; error = null }, Modifier.weight(1f), singleLine = true, label = { Text("Montant reçu (€)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), colors = fieldColors())
+                PrimaryButton("OK", Modifier.width(80.dp)) {
+                    onReceived(received.replace(',', '.').ifBlank { "0" }) { error = it }
+                }
+            }
+            error?.let { Text(it, style = Type.label, color = p.paye, modifier = Modifier.padding(top = 4.dp)) }
+            Spacer(Modifier.height(8.dp))
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SecondaryButton("Fiche client", Modifier.weight(1f), onClick = onCustomer)
-            if (onWhatsApp != null) SecondaryButton("WhatsApp", Modifier.weight(1f), onClick = onWhatsApp)
+            SecondaryButton("Modifier", Modifier.weight(1f), onClick = onEdit)
+            SecondaryButton(if (payment) "Fermer" else "Paiement partiel", Modifier.weight(1f)) { payment = !payment }
         }
         Spacer(Modifier.height(8.dp))
-        SecondaryButton("Supprimer la pose", Modifier.fillMaxWidth(), color = p.paye, onClick = onDelete)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecondaryButton("Fiche client", Modifier.weight(1f), onClick = onCustomer)
+            if (onWhatsApp != null) {
+                val first = job.customerName.substringBefore(' ')
+                val text = if (job.isDone) "Bonjour $first, ta raquette est prête (${job.tension} kg). " + (if (job.dueCents > 0) "Reste à régler : ${euroCents(job.dueCents)}." else "Elle est déjà réglée.")
+                else "Bonjour $first, "
+                SecondaryButton(if (job.isDone) "Prévenir" else "WhatsApp", Modifier.weight(1f)) { onWhatsApp(text) }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        SecondaryButton("Supprimer la pose", Modifier.fillMaxWidth(), color = p.paye) { confirmDelete = true }
+    }
+
+    if (confirmDelete) {
+        Confirm("Supprimer la pose de ${job.customerName} ?", "La pose disparaît du plan et de l'historique.", "Supprimer",
+            onConfirm = { confirmDelete = false; onDelete() }, onDismiss = { confirmDelete = false })
+    }
+}
+
+@Composable
+fun DetailLine(label: String, value: String) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = Type.small, color = p.muted)
+        Spacer(Modifier.width(12.dp))
+        Text(value, style = Type.small.copy(fontWeight = FontWeight.Bold), color = p.ink, textAlign = TextAlign.End, modifier = Modifier.weight(1f, fill = false))
     }
 }
 

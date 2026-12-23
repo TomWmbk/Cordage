@@ -20,7 +20,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Euro
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -167,3 +180,64 @@ fun SectionTitle(text: String, sub: String? = null) {
     Text(text.uppercase(), style = Type.name, color = p.ink)
     if (sub != null) Text(sub, style = Type.small, color = p.muted, modifier = Modifier.padding(bottom = 10.dp))
 }
+
+fun fmtMoney(cents: Int): String = if (cents % 100 == 0) "${cents / 100}" else "%d,%02d".format(cents / 100, cents % 100)
+
+@Composable
+fun fieldColors() = LocalPalette.current.let { p ->
+    OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = p.rendu, unfocusedBorderColor = p.line,
+        focusedContainerColor = p.surface, unfocusedContainerColor = p.surface,
+        focusedTextColor = p.ink, unfocusedTextColor = p.ink,
+        focusedLabelColor = p.rendu, unfocusedLabelColor = p.muted,
+        cursorColor = p.ink,
+    )
+}
+
+@Composable
+fun Field(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    keyboard: KeyboardType = KeyboardType.Text,
+    capitalize: Boolean = false,
+    password: Boolean = false,
+) {
+    OutlinedTextField(
+        value, onChange, modifier, singleLine = true, label = { Text(label) }, colors = fieldColors(),
+        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard, capitalization = if (capitalize) KeyboardCapitalization.Words else KeyboardCapitalization.None),
+    )
+}
+
+@Composable
+fun Confirm(title: String, text: String, action: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val p = LocalPalette.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = p.surface,
+        title = { Text(title, style = Type.name, color = p.ink) },
+        text = { Text(text, style = Type.body, color = p.muted) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(action, color = p.paye, fontWeight = FontWeight.ExtraBold) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler", color = p.ink) } },
+    )
+}
+
+@Composable
+fun Chips(options: List<Pair<String?, String>>, selected: String?, onSelect: (String?) -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { (key, label) ->
+            FilterChip(selected == key, { onSelect(key) }, { Text(label) },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = p.ink, selectedLabelColor = p.bg, labelColor = p.ink))
+        }
+    }
+}
+
+@Composable
+fun SheetTitle(text: String) {
+    Text(text.uppercase(), style = Type.title.copy(fontSize = Type.big.fontSize), color = LocalPalette.current.ink, modifier = Modifier.padding(bottom = 14.dp))
+}
+
+fun Modifier.clickableNoRipple(onClick: () -> Unit) = this.clickable(onClick = onClick)

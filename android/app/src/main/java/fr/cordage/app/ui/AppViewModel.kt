@@ -11,7 +11,11 @@ import fr.cordage.app.data.CustomerDetail
 import fr.cordage.app.data.Job
 import fr.cordage.app.data.NewJob
 import fr.cordage.app.data.Overview
+import fr.cordage.app.data.CustomerInput
 import fr.cordage.app.data.Reel
+import fr.cordage.app.data.ReelInput
+import fr.cordage.app.data.ReferenceInput
+import fr.cordage.app.data.Requests
 import fr.cordage.app.data.SessionExpired
 import fr.cordage.app.data.Session
 import fr.cordage.app.data.Stats
@@ -38,6 +42,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         internal set
     var statsYear by mutableStateOf(LocalDate.now().year)
         private set
+    var statsSport by mutableStateOf<String?>(null)
+        private set
+    var statsString by mutableStateOf<String?>(null)
+        private set
+    var requests by mutableStateOf<Requests?>(null)
+        internal set
     var customer by mutableStateOf<CustomerDetail?>(null)
         internal set
     var refreshing by mutableStateOf(false)
@@ -80,7 +90,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun logout() {
         api.logout()
-        overview = null; stock = null; stats = null; customer = null
+        overview = null; stock = null; stats = null; customer = null; requests = null
         loggedIn = false
     }
 
@@ -100,10 +110,84 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadStock() = run { stock = api.stock() }
 
-    fun loadStats(year: Int = statsYear) = run {
-        statsYear = year
-        stats = api.stats(year)
+    fun loadStats(year: Int = statsYear, sport: String? = statsSport, string: String? = statsString) = run {
+        statsYear = year; statsSport = sport; statsString = string
+        stats = api.stats(year, sport, string)
     }
+
+    fun loadRequests() = run { requests = api.requests() }
+
+    // Action serveur suivie d'un rechargement ; onError garde le formulaire ouvert.
+    fun act(done: String?, onDone: () -> Unit = {}, onError: ((String) -> Unit)? = null, reload: suspend () -> Unit = { overview = api.overview() }, block: suspend () -> Unit) = viewModelScope.launch {
+        try {
+            block()
+            reload()
+            onDone()
+            done?.let { say(it) }
+        } catch (e: SessionExpired) {
+            api.logout(); loggedIn = false
+            say(e.message ?: "Session expirée")
+        } catch (e: Exception) {
+            val text = e.message ?: "Erreur inattendue"
+            if (onError != null) onError(text) else say(text)
+        }
+    }
+
+    private suspend fun reloadCustomer(id: Int) {
+        overview = api.overview()
+        if (customer?.id == id) customer = api.customer(id)
+    }
+
+    fun updateJob(id: Int, job: NewJob, onDone: () -> Unit, onError: (String) -> Unit) =
+        act("Pose modifiée", onDone, onError) { api.updateJob(id, job) }
+
+    fun setReceived(job: Job, received: String, onDone: () -> Unit, onError: (String) -> Unit) =
+        act("Paiement enregistré", onDone, onError) { api.setReceived(job.id, received) }
+
+    fun updateCustomer(id: Int, input: CustomerInput, onDone: () -> Unit, onError: (String) -> Unit) =
+        act("Client modifié", onDone, onError, reload = { reloadCustomer(id) }) { api.updateCustomer(id, input) }
+
+    fun deleteCustomer(id: Int, onDone: () -> Unit) = act("Client supprimé", onDone) { api.deleteCustomer(id) }
+
+    fun inviteCustomer(id: Int, reference: String, onDone: () -> Unit, onError: (String) -> Unit) =
+        act("Invitation envoyée", onDone, onError, reload = { reloadCustomer(id) }) { api.inviteCustomer(id, reference) }
+
+    fun unlinkCustomer(id: Int) = act("Compte délié", reload = { reloadCustomer(id) }) { api.unlinkCustomer(id) }
+
+    private suspend fun reloadRequests() { requests = api.requests(); overview = api.overview() }
+
+    fun answerStringing(id: Int, accept: Boolean) =
+        act(if (accept) "Ajoutée au plan de travail" else "Demande refusée", reload = { reloadRequests() }) { api.answerStringing(id, accept) }
+
+    fun answerLink(id: Int, accept: Boolean, customerId: Int?, sport: String?) =
+        act(if (accept) "Compte lié" else "Demande refusée", reload = { reloadRequests() }) { api.answerLink(id, accept, customerId, sport) }
+
+    fun cancelInvite(id: Int) = act("Invitation annulée", reload = { reloadRequests() }) { api.cancelInvite(id) }
+
+    private suspend fun reloadStock() { stock = api.stock(); overview = api.overview() }
+
+    fun saveReference(id: Int?, input: ReferenceInput, onDone: () -> Unit, onError: (String) -> Unit) =
+        act(if (id == null) "Référence ajoutée" else "Référence modifiée", onDone, onError, reload = { reloadStock() }) {
+            if (id == null) api.createReference(input) else api.updateReference(id, input)
+        }
+
+    fun deleteReference(id: Int, onDone: () -> Unit) = act("Référence supprimée", onDone, reload = { reloadStock() }) { api.deleteReference(id) }
+
+    fun addReel(referenceId: Int, input: ReelInput, onDone: () -> Unit, onError: (String) -> Unit) =
+        act("Bobine ajoutée", onDone, onError, reload = { reloadStock() }) { api.addReel(referenceId, input) }
+
+    fun cancelReel(referenceId: Int, reelId: Int) = act("Bobine retirée", reload = { reloadStock() }) { api.cancelReel(referenceId, reelId) }
+
+    fun updateProfile(username: String, email: String, onDone: () -> Unit, onError: (String) -> Unit) =
+        act("Profil enregistré", onDone, onError) { api.updateProfile(username, email) }
+
+    fun changePassword(current: String, next: String, confirm: String, onDone: () -> Unit, onError: (String) -> Unit) =
+        act("Mot de passe modifié", onDone, onError, reload = {}) { api.changePassword(current, next, confirm) }
+
+    fun addBrand(name: String, onDone: () -> Unit, onError: (String) -> Unit) =
+        act("Marque ajoutée", onDone, onError) { api.addBrand(name) }
+
+    fun exportCsv(onReady: (String) -> Unit) = act(null, reload = {}) { onReady(api.exportCsv()) }
 
     fun openCustomer(id: Int) = run {
         customer = null
@@ -155,21 +239,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         say("Pose supprimée")
     }
 
-    fun createJob(job: NewJob, onDone: () -> Unit, onError: (String) -> Unit) = viewModelScope.launch {
-        try {
-            api.createJob(job)
-            overview = api.overview()
-            onDone()
-            say("Pose ajoutée pour ${job.firstName}")
-        } catch (e: SessionExpired) {
-            api.logout(); loggedIn = false
-        } catch (e: Exception) {
-            onError(e.message ?: "Erreur")
-        }
-    }
+    fun createJob(job: NewJob, onDone: () -> Unit, onError: (String) -> Unit) =
+        act("Pose ajoutée pour ${job.firstName}", onDone, onError) { api.createJob(job) }
 
-    fun setLaborPrice(price: Double) = run {
-        api.setLaborPrice(price)
-        overview = api.overview()
-    }
+    fun setLaborPrice(price: Double) = act("Prix de la pose : ${euro(price)}") { api.setLaborPrice(price) }
 }

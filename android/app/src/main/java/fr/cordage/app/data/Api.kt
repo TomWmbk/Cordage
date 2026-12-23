@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -74,8 +75,8 @@ class Api(private val session: Session) {
     suspend fun login(server: String, username: String, password: String) {
         session.server = server.trim().trimEnd('/')
         val body = json.encodeToString(JsonObject.serializer(), JsonObject(mapOf(
-            "username" to kotlinx.serialization.json.JsonPrimitive(username),
-            "password" to kotlinx.serialization.json.JsonPrimitive(password),
+            "username" to JsonPrimitive(username),
+            "password" to JsonPrimitive(password),
         )))
         val data = json.decodeFromJsonElement<LoginData>(call("POST", "/api/mobile/login", body))
         session.cookie = "${data.cookieName}=${data.token}"
@@ -86,24 +87,121 @@ class Api(private val session: Session) {
         session.cookie = null
     }
 
+    private fun obj(vararg pairs: Pair<String, Any?>): String = json.encodeToString(JsonObject.serializer(), JsonObject(pairs.filter { it.second != null }.associate { (k, v) ->
+        k to when (v) {
+            is Boolean -> JsonPrimitive(v)
+            is Number -> JsonPrimitive(v)
+            else -> JsonPrimitive(v.toString())
+        }
+    }))
+
     suspend fun overview(): Overview = get("/api/mobile/overview")
     suspend fun customer(id: Int): CustomerDetail = get("/api/mobile/customers/$id")
     suspend fun stock(): List<Reel> = get("/api/mobile/stock")
-    suspend fun stats(year: Int): Stats = get("/api/mobile/stats?year=$year")
+    suspend fun requests(): Requests = get("/api/mobile/requests")
+
+    suspend fun stats(year: Int, sport: String?, string: String?): Stats {
+        val query = listOfNotNull(
+            "year=" + if (year == 0) "all" else year.toString(),
+            sport?.let { "sport=$it" },
+            string?.let { "string=$it" },
+        ).joinToString("&")
+        return get("/api/mobile/stats?$query")
+    }
 
     suspend fun createJob(job: NewJob) {
         call("POST", "/api/mobile/jobs", json.encodeToString(NewJob.serializer(), job))
     }
 
+    suspend fun updateJob(id: Int, job: NewJob) {
+        call("PUT", "/api/mobile/jobs/$id", json.encodeToString(NewJob.serializer(), job))
+    }
+
     suspend fun setStatus(jobId: Int, field: String, enabled: Boolean) {
-        call("PATCH", "/api/mobile/jobs/$jobId", """{"field":"$field","enabled":$enabled}""")
+        call("PATCH", "/api/mobile/jobs/$jobId", obj("field" to field, "enabled" to enabled))
+    }
+
+    suspend fun setReceived(jobId: Int, received: String) {
+        call("PATCH", "/api/mobile/jobs/$jobId", obj("received" to received))
     }
 
     suspend fun deleteJob(jobId: Int) {
         call("DELETE", "/api/mobile/jobs/$jobId")
     }
 
+    suspend fun updateCustomer(id: Int, input: CustomerInput) {
+        call("PUT", "/api/mobile/customers/$id", json.encodeToString(CustomerInput.serializer(), input))
+    }
+
+    suspend fun deleteCustomer(id: Int) {
+        call("DELETE", "/api/mobile/customers/$id")
+    }
+
+    suspend fun inviteCustomer(id: Int, reference: String) {
+        call("POST", "/api/mobile/customers/$id/invite", obj("reference" to reference))
+    }
+
+    suspend fun unlinkCustomer(id: Int) {
+        call("DELETE", "/api/mobile/customers/$id/invite")
+    }
+
+    suspend fun answerStringing(id: Int, accept: Boolean) {
+        call("POST", "/api/mobile/requests/stringing/$id", obj("accept" to accept))
+    }
+
+    suspend fun answerLink(id: Int, accept: Boolean, customerId: Int?, sport: String?) {
+        call("POST", "/api/mobile/requests/link/$id", obj("accept" to accept, "customerId" to (customerId?.toString() ?: "new"), "sport" to sport))
+    }
+
+    suspend fun cancelInvite(id: Int) {
+        call("DELETE", "/api/mobile/requests/invites/$id")
+    }
+
+    suspend fun createReference(input: ReferenceInput) {
+        call("POST", "/api/mobile/stock", json.encodeToString(ReferenceInput.serializer(), input))
+    }
+
+    suspend fun updateReference(id: Int, input: ReferenceInput) {
+        call("PUT", "/api/mobile/stock/$id", json.encodeToString(ReferenceInput.serializer(), input))
+    }
+
+    suspend fun deleteReference(id: Int) {
+        call("DELETE", "/api/mobile/stock/$id")
+    }
+
+    suspend fun addReel(referenceId: Int, input: ReelInput) {
+        call("POST", "/api/mobile/stock/$referenceId", json.encodeToString(ReelInput.serializer(), input))
+    }
+
+    suspend fun cancelReel(referenceId: Int, reelId: Int) {
+        call("DELETE", "/api/mobile/stock/$referenceId/reels/$reelId")
+    }
+
     suspend fun setLaborPrice(price: Double) {
-        call("PATCH", "/api/mobile/settings", """{"laborPrice":$price}""")
+        call("PATCH", "/api/mobile/settings", obj("laborPrice" to price))
+    }
+
+    suspend fun updateProfile(username: String, email: String?) {
+        call("PATCH", "/api/mobile/profile", obj("username" to username, "email" to email))
+        session.username = username
+    }
+
+    suspend fun changePassword(current: String, next: String, confirm: String) {
+        call("POST", "/api/mobile/password", obj("currentPassword" to current, "newPassword" to next, "confirmPassword" to confirm))
+    }
+
+    suspend fun addBrand(name: String) {
+        call("POST", "/api/mobile/brands", obj("name" to name))
+    }
+
+    suspend fun exportCsv(): String = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(session.server.trimEnd('/') + "/api/mobile/export")
+        session.cookie?.let { request.header("Cookie", it) }
+        val response = try { client.newCall(request.build()).execute() } catch (e: IOException) { throw ApiError("Serveur injoignable. Vérifie la connexion.") }
+        response.use {
+            if (it.code in 300..399 || it.code == 401) throw SessionExpired()
+            if (!it.isSuccessful) throw ApiError("Export impossible (${it.code})")
+            it.body?.string().orEmpty()
+        }
     }
 }
