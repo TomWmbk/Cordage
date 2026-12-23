@@ -30,12 +30,19 @@ export async function mobileLogin(identifier: unknown, password: unknown) {
     return null
 }
 
+// Les cases cochées du site valent "on" : true devient "on", false est omis.
 export function toFormData(body: Record<string, unknown>) {
     const form = new FormData()
     for (const [key, value] of Object.entries(body)) {
-        if (value !== null && value !== undefined) form.set(key, String(value))
+        if (value === true) form.set(key, 'on')
+        else if (value !== null && value !== undefined && value !== false) form.set(key, String(value))
     }
     return form
+}
+
+export function routeId(value: string) {
+    const id = Number(value)
+    return Number.isSafeInteger(id) && id > 0 ? id : -1
 }
 
 export function actionResponse<T>(result: { ok: true; data: T } | { ok: false; error: string }) {

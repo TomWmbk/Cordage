@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { requireRole } from '@/lib/auth'
-import { summarizeReels } from '@/lib/reel-stock'
+import { reelSelect, summarizeReels } from '@/lib/reel-stock'
+import { createStringReference } from '@/app/(atelier)/stock/actions'
+import { actionResponse, readJson, toFormData } from '@/lib/mobile-api'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,7 +15,8 @@ export async function GET() {
         orderBy: [{ isInStock: 'desc' }, { brand: 'asc' }],
         select: {
             id: true, brand: true, model: true, gauge: true, type: true, price: true, isInStock: true,
-            purchases: { select: { capacity: true, remaining: true, purchaseCents: true } },
+            reelCost: true, jobsPerReel: true, lowStockEmail: true,
+            purchases: { select: reelSelect, orderBy: { id: 'desc' } },
             _count: { select: { purchases: true } },
         },
     })
@@ -22,7 +25,13 @@ export async function GET() {
         where: { userId, stringSource: 'shop', isDone: true, createdAt: { gte: since } },
         _count: { _all: true },
     })
+    const usedCross = await db.racketJob.groupBy({
+        by: ['crossStringReferenceId'],
+        where: { userId, crossStringSource: 'shop', isDone: true, createdAt: { gte: since } },
+        _count: { _all: true },
+    })
     const perWeek = new Map(used.map((row) => [row.stringReferenceId, row._count._all / 8]))
+    for (const row of usedCross) perWeek.set(row.crossStringReferenceId, (perWeek.get(row.crossStringReferenceId) ?? 0) + row._count._all / 8)
 
     return NextResponse.json({
         ok: true,
@@ -32,6 +41,13 @@ export async function GET() {
             return {
                 id: reference.id,
                 name: [reference.brand, reference.model, reference.gauge].filter(Boolean).join(' '),
+                brand: reference.brand,
+                model: reference.model,
+                gauge: reference.gauge,
+                reelCost: reference.reelCost,
+                jobsPerReel: reference.jobsPerReel,
+                lowStockEmail: reference.lowStockEmail,
+                reels: reference.purchases.map((reel) => ({ ...reel, createdAt: reel.createdAt.toISOString() })),
                 type: reference.type,
                 price: reference.price,
                 isInStock: reference.isInStock,
@@ -42,4 +58,9 @@ export async function GET() {
             }
         }),
     })
+}
+
+// Corps : { brand, model, gauge?, type?, price, reelCost?, jobsPerReel?, isInStock?, lowStockEmail? }
+export async function POST(request: Request) {
+    return actionResponse(await createStringReference(toFormData(await readJson(request))))
 }

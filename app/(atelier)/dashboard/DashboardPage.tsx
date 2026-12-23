@@ -7,6 +7,7 @@ import { requireRole } from '@/lib/auth'
 import { getRacketBrands } from '@/lib/racket-brands'
 import { PageIntro } from '@/components/page-intro'
 import Link from 'next/link'
+import { calculateJobPrice } from '@/lib/domain'
 
 export const dynamic = 'force-dynamic'
 
@@ -47,7 +48,7 @@ export default async function DashboardPage({
 
     // Une pose modifiée garde son cordage dans la liste, même s'il n'est plus en stock.
     const stringReferences = await prisma.stringReference.findMany({
-        where: { userId, OR: [availableStringReference, { id: jobToEdit?.stringReferenceId ?? -1 }] },
+        where: { userId, OR: [availableStringReference, { id: { in: [jobToEdit?.stringReferenceId ?? -1, jobToEdit?.crossStringReferenceId ?? -1] } }] },
         orderBy: { brand: 'asc' },
         select: {
             id: true,
@@ -110,7 +111,7 @@ export default async function DashboardPage({
 }
 
 function toEditableJob(
-    job: { id: number; tension: string; racketBrand: string; racketModel: string | null; price: number; isPaid: boolean; isReturned: boolean; receivedCents: number | null; creditAppliedCents: number; stringName: string | null; stringSource: string; stringReferenceId: number | null; customer: { id: number; firstName: string; lastName: string | null; phone: string | null; sport: string } },
+    job: { id: number; tension: string; racketBrand: string; racketModel: string | null; price: number; isPaid: boolean; isReturned: boolean; receivedCents: number | null; creditAppliedCents: number; stringName: string | null; stringSource: string; stringReferenceId: number | null; crossStringSource: string | null; crossStringReferenceId: number | null; crossStringName: string | null; customer: { id: number; firstName: string; lastName: string | null; phone: string | null; sport: string } },
     stringReferences: { id: number; brand: string; model: string; gauge: string | null; price: number }[],
     laborPrice: number,
 ): EditableJob {
@@ -121,8 +122,16 @@ function toEditableJob(
         : job.stringReferenceId !== null
             ? stringReferences.find((r) => r.id === job.stringReferenceId)
             : stringReferences.find((r) => [r.brand, r.model, r.gauge].filter(Boolean).join(' ') === job.stringName)
-    const canDeriveDiscount = stringSource === 'player' || reference !== undefined
-    const standardPrice = laborPrice + (reference?.price ?? 0)
+    const crossSource = job.crossStringSource === 'player' ? 'player' : job.crossStringSource === 'shop' ? 'shop' : null
+    const crossReference = crossSource === 'shop' ? stringReferences.find((r) => r.id === job.crossStringReferenceId) : undefined
+    const canDeriveDiscount = (stringSource === 'player' || reference !== undefined) && (crossSource !== 'shop' || crossReference !== undefined)
+    const standardPrice = calculateJobPrice({
+        laborPrice,
+        stringPrice: reference?.price ?? null,
+        stringSource,
+        discount: 0,
+        cross: crossSource ? { stringPrice: crossReference?.price ?? null, stringSource: crossSource } : null,
+    })
 
     return {
         id: job.id,
@@ -136,6 +145,11 @@ function toEditableJob(
         stringSource,
         stringId: reference?.id ?? null,
         playerStringName: stringSource === 'player' && job.stringName !== 'Bobine du joueur' ? job.stringName : null,
+        cross: crossSource ? {
+            stringSource: crossSource,
+            stringId: crossReference?.id ?? null,
+            playerStringName: crossSource === 'player' && job.crossStringName !== 'Bobine du joueur' ? job.crossStringName : null,
+        } : null,
         price: job.price,
         priceLocked: job.isPaid || job.isReturned || (job.receivedCents ?? 0) > 0 || job.creditAppliedCents > 0,
         discount: canDeriveDiscount ? Math.max(0, Math.round((standardPrice - job.price) * 100) / 100) : 0,

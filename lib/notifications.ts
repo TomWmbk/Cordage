@@ -5,6 +5,7 @@ export function racketReadyEmail(job: {
     racketBrand: string
     racketModel: string | null
     stringName: string | null
+    crossStringName?: string | null
     tension: string
     price: number
     isPaid: boolean
@@ -12,7 +13,8 @@ export function racketReadyEmail(job: {
     canReply: boolean
 }): { subject: string; text: string } {
     const racket = [job.racketBrand, job.racketModel].filter(Boolean).join(' ')
-    const stringName = job.stringName === 'Bobine du joueur' ? 'votre cordage' : job.stringName
+    const ownString = (name: string | null) => name === 'Bobine du joueur' ? 'votre cordage' : name
+    const stringName = job.crossStringName ? `${ownString(job.stringName)} / ${ownString(job.crossStringName)}` : ownString(job.stringName)
     const stringing = [stringName, `${job.tension} kg`].filter(Boolean).join(', ')
 
     return {

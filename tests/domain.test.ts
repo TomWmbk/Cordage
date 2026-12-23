@@ -177,6 +177,7 @@ test('job input returns bounded numeric values for a valid form', () => {
             discount: 3,
             cost: 4.5,
             stringId: 12,
+            cross: null,
         },
     })
 })
@@ -281,4 +282,21 @@ test('login accepts a username or an e-mail, the e-mail being tried first when i
     assert.deepEqual(loginLookups('  Alice '), [{ username: 'alice' }])
     assert.deepEqual(loginLookups(' Alice@Example.COM '), [{ email: 'alice@example.com' }, { username: 'alice@example.com' }])
     assert.deepEqual(loginLookups('alice@example.com', 'player'), [{ email: 'alice@example.com', role: 'player' }, { username: 'alice@example.com', role: 'player' }])
+})
+
+test('hybrid job input reads the cross string and rejects the same reel twice', () => {
+    const base = { firstName: 'A', sport: 'Tennis', racketBrand: 'Yonex', tension: '24/23', stringSource: 'shop', stringId: '3', hybrid: 'on' }
+    const shop = parseJobInput(formData({ ...base, crossStringSource: 'shop', crossStringId: '4' }))
+    assert.deepEqual(shop.ok && shop.data.cross, { stringSource: 'shop', stringId: 4, playerStringName: null })
+    const player = parseJobInput(formData({ ...base, crossStringSource: 'player', crossPlayerStringName: ' Boyau ' }))
+    assert.deepEqual(player.ok && player.data.cross, { stringSource: 'player', stringId: null, playerStringName: 'Boyau' })
+    assert.deepEqual(parseJobInput(formData({ ...base, crossStringSource: 'shop', crossStringId: '3' })), { ok: false, error: 'Choisissez deux cordages différents pour un hybride' })
+    assert.deepEqual(parseJobInput(formData({ ...base, crossStringSource: 'shop' })), { ok: false, error: 'Choisissez le cordage des travers' })
+    const single = parseJobInput(formData({ ...base, hybrid: '', crossStringSource: 'shop', crossStringId: '4' }))
+    assert.equal(single.ok && single.data.cross, null)
+})
+
+test('hybrid price uses half of each string', () => {
+    assert.equal(calculateJobPrice({ laborPrice: 12, stringPrice: 16, stringSource: 'shop', discount: 0, cross: { stringPrice: 8, stringSource: 'shop' } }), 24)
+    assert.equal(calculateJobPrice({ laborPrice: 12, stringPrice: 16, stringSource: 'shop', discount: 0, cross: { stringPrice: null, stringSource: 'player' } }), 20)
 })

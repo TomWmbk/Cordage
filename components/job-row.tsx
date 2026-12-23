@@ -8,7 +8,7 @@ import { Hammer, Euro, CheckCircle2, Clock, PackageCheck, UserRound, Pencil, Mes
 import Link from 'next/link'
 import { DeleteJobButton } from '@/components/delete-job-button'
 import { cn, onFormSubmit } from '../lib/utils'
-import { canToggleJobStatus, customerDisplayName, formatEuros, whatsappLink, type JobStatusField } from '@/lib/domain'
+import { canToggleJobStatus, customerDisplayName, formatEuros, jobStringLabel, whatsappLink, type JobStatusField } from '@/lib/domain'
 import { racketReadyEmail } from '@/lib/notifications'
 import { useSession } from 'next-auth/react'
 import { useState, useTransition } from 'react'
@@ -35,6 +35,8 @@ interface JobRowProps {
         isReturned: boolean
         stringName: string | null
         stringSource: string
+        crossStringName?: string | null
+        crossStringSource?: string | null
     }
 }
 
@@ -134,9 +136,11 @@ export function JobRow({ job }: JobRowProps) {
                             {job.stringSource === 'player'
                                 ? <UserRound className="h-3 w-3" aria-hidden="true" />
                                 : <PackageCheck className="h-3 w-3" aria-hidden="true" />}
-                            {job.stringSource === 'player'
-                                ? `Bobine joueur${job.stringName && job.stringName !== 'Bobine du joueur' ? ` · ${job.stringName}` : ''}`
-                                : job.stringName || 'Cordage atelier'}
+                            {job.crossStringSource
+                                ? `Hybride · ${jobStringLabel(job)}`
+                                : job.stringSource === 'player'
+                                    ? `Bobine joueur${job.stringName && job.stringName !== 'Bobine du joueur' ? ` · ${job.stringName}` : ''}`
+                                    : job.stringName || 'Cordage atelier'}
                         </span>
                         <span>•</span>
                         <span className="flex items-center gap-1">

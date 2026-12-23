@@ -90,7 +90,7 @@ export async function createJob(formData: FormData) {
         if (receivedCents === null) throw new ActionError('Montant reçu invalide')
 
         await prisma.$transaction(async (transaction) => {
-            const { stringName, standardPrice, price, materialCost, stringReferenceId } = await pricedJob(transaction, userId, laborPrice, parsed.data)
+            const { standardPrice, price, ...strings } = await pricedJob(transaction, userId, laborPrice, parsed.data)
             const customer = await resolveCustomer(transaction, userId, parsed.data, standardPrice)
 
             let creditAppliedCents = 0
@@ -110,14 +110,12 @@ export async function createJob(formData: FormData) {
                     tension,
                     racketBrand,
                     racketModel,
-                    materialCost,
-                    stringReferenceId,
+                    ...strings,
                     price,
                     receivedCents: receivedCents || null,
                     creditAppliedCents,
                     isPaid: receivedCents + creditAppliedCents >= toCents(price),
                     cost,
-                    stringName,
                     stringSource,
                 },
             })
@@ -140,11 +138,13 @@ export async function updateJob(jobId: number, formData: FormData) {
             const job = await transaction.racketJob.findFirst({ where: { id: jobId, userId } })
             if (!job) throw new ActionError('Cordage introuvable')
 
-            const { stringName, standardPrice, price, materialCost, stringReferenceId } = await pricedJob(transaction, userId, laborPrice, parsed.data, job.stringReferenceId)
+            const { stringName, standardPrice, price, materialCost, stringReferenceId, ...cross } = await pricedJob(transaction, userId, laborPrice, parsed.data, job.stringReferenceId, job.crossStringReferenceId)
             const customer = await resolveCustomer(transaction, userId, parsed.data, standardPrice)
             const sameString = job.stringSource === stringSource
                 && (job.stringReferenceId === stringReferenceId || (job.stringReferenceId === null && job.stringName === stringName))
-            if (job.reelPurchaseId !== null && !sameString) throw new ActionError('Marquez la raquette comme non faite avant de changer son cordage.')
+                && job.crossStringSource === cross.crossStringSource
+                && (job.crossStringReferenceId === cross.crossStringReferenceId || (job.crossStringReferenceId === null && job.crossStringName === cross.crossStringName))
+            if ((job.reelPurchaseId !== null || job.crossReelPurchaseId !== null) && !sameString) throw new ActionError('Marquez la raquette comme non faite avant de changer son cordage.')
             const hasPayment = job.isPaid || (job.receivedCents ?? 0) > 0 || job.creditAppliedCents > 0
             const lockedPrice = hasPayment || job.isReturned
             const currentDiscount = Math.max(0, toCents(standardPrice) - toCents(job.price))
@@ -164,6 +164,7 @@ export async function updateJob(jobId: number, formData: FormData) {
                     isPaid: lockedPrice ? job.isPaid : toCents(quotedPrice) === 0,
                     stringName,
                     stringSource,
+                    ...cross,
                 },
             })
         })
@@ -176,7 +177,7 @@ type ReadyNotification = 'sent' | 'failed' | 'none'
 
 async function notifyRacketReady(
     userId: number,
-    job: { id: number; racketBrand: string; racketModel: string | null; stringName: string | null; tension: string; price: number; isPaid: boolean; isReturned: boolean; receivedCents: number | null; creditAppliedCents: number },
+    job: { id: number; racketBrand: string; racketModel: string | null; stringName: string | null; crossStringName: string | null; tension: string; price: number; isPaid: boolean; isReturned: boolean; receivedCents: number | null; creditAppliedCents: number },
     customer: { firstName: string; email: string | null },
     stringer: { username: string; email: string | null },
 ): Promise<ReadyNotification> {
@@ -224,13 +225,13 @@ export async function toggleJobStatus(jobId: number, field: unknown, enabled: bo
         if (!Number.isSafeInteger(jobId) || jobId <= 0) throw new ActionError('Cordage invalide')
         if (!isJobStatusField(field) || typeof enabled !== 'boolean') throw new ActionError('Statut invalide')
 
-        const { job, alert } = await prisma.$transaction(async (transaction) => {
+        const { job, alerts } = await prisma.$transaction(async (transaction) => {
             const job = await transaction.racketJob.findFirst({
                 where: { id: jobId, userId },
                 include: { customer: { select: { firstName: true, email: true, player: { select: { email: true } } } } },
             })
             if (!job) throw new ActionError('Cordage introuvable')
-            if (job[field] === enabled) return { job: null, alert: null }
+            if (job[field] === enabled) return { job: null, alerts: [] }
             if (!canToggleJobStatus(job, field)) {
                 if (field === 'isReturned') throw new ActionError('La raquette doit être faite avant d’être rendue')
                 throw new ActionError('La raquette doit être marquée non rendue avant d’annuler sa réalisation')
@@ -245,31 +246,47 @@ export async function toggleJobStatus(jobId: number, field: unknown, enabled: bo
                     where: { id: job.id },
                     data: { isPaid: enabled, receivedCents: enabled ? receivedCents + dueCents : 0 },
                 })
-                return { job: null, alert: null }
+                return { job: null, alerts: [] }
             }
 
             if (field === 'isReturned') {
                 await transaction.racketJob.update({ where: { id: job.id }, data: { isReturned: enabled } })
-                return { job: null, alert: null }
+                return { job: null, alerts: [] }
             }
 
             const consumed = enabled && job.stringSource === 'shop'
                 ? await consumeReel(transaction, userId, job.stringReferenceId)
                 : null
+            const crossConsumed = enabled && job.crossStringSource === 'shop'
+                ? await consumeReel(transaction, userId, job.crossStringReferenceId)
+                : null
             if (!enabled && job.reelPurchaseId !== null) await restoreReel(transaction, job.reelPurchaseId)
+            if (!enabled && job.crossReelPurchaseId !== null) await restoreReel(transaction, job.crossReelPurchaseId)
+            const crossCost = job.crossStringSource === 'player' ? 0 : crossConsumed?.materialCost ?? null
+            const mainsCost = job.stringSource === 'player' ? 0 : consumed?.materialCost ?? null
+            // Sans bobine suivie, on garde le coût estimé à la saisie.
+            const materialCost = !job.crossStringSource
+                ? consumed?.materialCost
+                : mainsCost !== null && crossCost !== null && (consumed || crossConsumed) ? (mainsCost + crossCost) / 2 : undefined
             await transaction.racketJob.update({
                 where: { id: job.id },
-                data: { isDone: enabled, reelPurchaseId: null, ...consumed },
+                data: {
+                    isDone: enabled,
+                    reelPurchaseId: consumed?.reelPurchaseId ?? null,
+                    crossReelPurchaseId: crossConsumed?.reelPurchaseId ?? null,
+                    ...(materialCost !== undefined ? { materialCost } : {}),
+                },
             })
-            const alert = consumed && job.stringReferenceId !== null && stringer.email
-                ? await claimStockAlert(transaction, job.stringReferenceId)
-                : null
-            return { job: enabled ? job : null, alert }
+            const alerts = stringer.email ? [
+                consumed && job.stringReferenceId !== null ? await claimStockAlert(transaction, job.stringReferenceId) : null,
+                crossConsumed && job.crossStringReferenceId !== null ? await claimStockAlert(transaction, job.crossStringReferenceId) : null,
+            ].filter((alert) => alert !== null) : []
+            return { job: enabled ? job : null, alerts }
         })
 
         const [notification] = await Promise.all([
             job ? notifyRacketReady(userId, job, { firstName: job.customer.firstName, email: job.customer.email ?? job.customer.player?.email ?? null }, stringer) : 'none' as const,
-            alert && stringer.email ? sendMail({
+            ...alerts.map((alert) => stringer.email ? sendMail({
                 to: stringer.email,
                 senderName: 'Cordage',
                 subject: `Stock bas · ${alert.name}`,
@@ -281,7 +298,7 @@ ${appUrl()}/stock`,
                     where: { id: alert.referenceId, userId, lowStockNotifiedAt: alert.claimedAt },
                     data: { lowStockNotifiedAt: null },
                 })
-            }) : undefined,
+            }) : undefined),
         ])
 
         revalidateJobs()

@@ -30,3 +30,22 @@ test('partial payments and applied credit reduce the outstanding balance without
     assert.equal(result.reels[0].revenue, 22)
     assert.equal(result.margin, 14)
 })
+
+test('stats filter by sport and string, and break statuses down per sport', () => {
+    const tennis = { ...job, sport: 'Tennis', isDone: true, isReturned: true, isPaid: false }
+    const jobs: ActivityJob[] = [
+        tennis,
+        { ...tennis, isPaid: true },
+        { ...job, sport: 'Tennis', isDone: false, isReturned: false, isPaid: false },
+        { ...job, sport: 'Badminton', isDone: true, isReturned: false, isPaid: false, crossStringSource: 'player', crossStringName: 'Boyau' },
+    ]
+    const all = activityStats(jobs, 2026)
+    assert.deepEqual(all.sports.map(({ sport, total, todo, ready, returned, returnedUnpaid }) => ({ sport, total, todo, ready, returned, returnedUnpaid })), [
+        { sport: 'Tennis', total: 3, todo: 1, ready: 0, returned: 2, returnedUnpaid: 1 },
+        { sport: 'Badminton', total: 1, todo: 0, ready: 1, returned: 0, returnedUnpaid: 0 },
+    ])
+    assert.equal(activityStats(jobs, 2026, { sport: 'Badminton' }).total, 1)
+    assert.equal(activityStats(jobs, 2026, { string: 'hybrid' }).total, 1)
+    assert.equal(activityStats(jobs, 2026, { string: 'shop' }).total, 3)
+    assert.equal(activityStats(jobs, 'all').week.reduce((a, b) => a + b, 0), 4)
+})

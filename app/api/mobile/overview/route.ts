@@ -3,7 +3,8 @@ import { db } from '@/lib/db'
 import { requireRole } from '@/lib/auth'
 import { customerBalances, paymentForJob, paymentSelect } from '@/lib/customer-balance'
 import { availableStringReference, summarizeReels } from '@/lib/reel-stock'
-import { formatUserReference } from '@/lib/domain'
+import { calculateJobPrice, formatUserReference, jobStringLabel } from '@/lib/domain'
+import { getRacketBrands } from '@/lib/racket-brands'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,7 +12,7 @@ export async function GET() {
     const user = await requireRole('stringer')
     const userId = user.id
 
-    const [jobs, customers, allJobs, strings, pendingStringing, pendingLinks] = await Promise.all([
+    const [jobs, customers, allJobs, strings, pendingStringing, pendingLinks, brands, prices] = await Promise.all([
         db.racketJob.findMany({
             where: { userId, OR: [{ isDone: false }, { isPaid: false }, { isReturned: false }] },
             include: { customer: { select: { id: true, firstName: true, lastName: true, phone: true, sport: true } } },
@@ -25,7 +26,7 @@ export async function GET() {
         db.racketJob.findMany({
             where: { userId },
             orderBy: { createdAt: 'desc' },
-            select: { customerId: true, createdAt: true, racketBrand: true, racketModel: true, stringReferenceId: true, stringSource: true, ...paymentSelect },
+            select: { customerId: true, createdAt: true, racketBrand: true, racketModel: true, tension: true, stringReferenceId: true, stringSource: true, stringName: true, crossStringSource: true, crossStringReferenceId: true, crossStringName: true, ...paymentSelect },
         }),
         db.stringReference.findMany({
             where: { userId, ...availableStringReference },
@@ -34,7 +35,10 @@ export async function GET() {
         }),
         db.stringingRequest.count({ where: { stringerId: userId, status: 'pending' } }),
         db.linkRequest.count({ where: { stringerId: userId, initiatedBy: 'player' } }),
+        getRacketBrands(userId),
+        db.stringReference.findMany({ where: { userId }, select: { id: true, price: true } }),
     ])
+    const priceOf = new Map(prices.map((reference) => [reference.id, reference.price]))
 
     const balances = customerBalances(allJobs)
     const lastJob = new Map<number, (typeof allJobs)[number]>()
@@ -47,7 +51,8 @@ export async function GET() {
     return NextResponse.json({
         ok: true,
         data: {
-            user: { username: user.username, laborPrice: user.laborPrice, reference: formatUserReference(user) },
+            user: { username: user.username, email: user.email, laborPrice: user.laborPrice, reference: formatUserReference(user) },
+            brands,
             pendingRequests: pendingStringing + pendingLinks,
             jobs: jobs.map((job) => ({
                 id: job.id,
@@ -56,9 +61,26 @@ export async function GET() {
                 phone: job.customer.phone,
                 sport: job.customer.sport,
                 racket: [job.racketBrand, job.racketModel].filter(Boolean).join(' '),
+                racketBrand: job.racketBrand,
+                racketModel: job.racketModel,
                 tension: job.tension,
-                stringName: job.stringName ?? (job.stringSource === 'player' ? 'Bobine du joueur' : null),
+                stringName: jobStringLabel(job),
+                stringSource: job.stringSource,
+                stringId: job.stringReferenceId,
+                playerStringName: job.stringSource === 'player' && job.stringName !== 'Bobine du joueur' ? job.stringName : null,
+                crossStringSource: job.crossStringSource,
+                crossStringId: job.crossStringReferenceId,
+                crossPlayerStringName: job.crossStringSource === 'player' && job.crossStringName !== 'Bobine du joueur' ? job.crossStringName : null,
                 price: job.price,
+                discount: Math.max(0, Math.round((calculateJobPrice({
+                    laborPrice: user.laborPrice,
+                    stringPrice: job.stringReferenceId ? priceOf.get(job.stringReferenceId) ?? null : null,
+                    stringSource: job.stringSource === 'player' ? 'player' : 'shop',
+                    discount: 0,
+                    cross: job.crossStringSource ? { stringPrice: job.crossStringReferenceId ? priceOf.get(job.crossStringReferenceId) ?? null : null, stringSource: job.crossStringSource === 'player' ? 'player' : 'shop' } : null,
+                }) - job.price) * 100) / 100),
+                priceLocked: job.isPaid || job.isReturned || (job.receivedCents ?? 0) > 0 || job.creditAppliedCents > 0,
+                receivedCents: paymentForJob(job).receivedCents,
                 dueCents: paymentForJob(job).dueCents,
                 isDone: job.isDone,
                 isPaid: job.isPaid,
@@ -81,6 +103,10 @@ export async function GET() {
                     lastRacketModel: last?.racketModel ?? null,
                     lastStringId: last?.stringSource === 'shop' ? last.stringReferenceId : null,
                     lastStringSource: last?.stringSource ?? null,
+                    lastPlayerStringName: last?.stringSource === 'player' && last.stringName !== 'Bobine du joueur' ? last.stringName : null,
+                    lastCrossStringSource: last?.crossStringSource ?? null,
+                    lastCrossStringId: last?.crossStringSource === 'shop' ? last.crossStringReferenceId : null,
+                    lastTension: last?.tension ?? null,
                 }
             }),
             strings: strings.map((string) => ({

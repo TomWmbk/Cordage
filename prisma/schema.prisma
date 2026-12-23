@@ -89,15 +89,23 @@ model RacketJob {
   receivedCents Int?
   creditAppliedCents Int @default(0)
   reelPurchaseId Int?
-  reelPurchase ReelPurchase? @relation(fields: [reelPurchaseId], references: [id], onDelete: Restrict)
+  reelPurchase ReelPurchase? @relation("JobReel", fields: [reelPurchaseId], references: [id], onDelete: Restrict)
   
   cost       Float   @default(0) // Cost of the string/materials
   stringName String? // Name of the string used (snapshot)
   stringSource String @default("shop") // "shop" or "player"
-  
+
+  // Hybride : cordage des travers, null si un seul cordage.
+  crossStringSource String?
+  crossStringReferenceId Int?
+  crossStringName String?
+  crossReelPurchaseId Int?
+  crossReelPurchase ReelPurchase? @relation("JobCrossReel", fields: [crossReelPurchaseId], references: [id], onDelete: Restrict)
+
   @@index([userId])
   @@index([customerId])
   @@index([reelPurchaseId])
+  @@index([crossReelPurchaseId])
 }
 
 model StringReference {
@@ -131,7 +139,8 @@ model ReelPurchase {
   capacity Int
   remaining Int
   createdAt DateTime @default(now())
-  jobs RacketJob[]
+  jobs RacketJob[] @relation("JobReel")
+  crossJobs RacketJob[] @relation("JobCrossReel")
 
   @@index([stringReferenceId, id])
 }

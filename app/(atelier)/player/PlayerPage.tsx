@@ -48,7 +48,7 @@ export default async function PlayerPage() {
             orderBy: { createdAt: 'desc' },
             take: 50,
             select: {
-                id: true, racketBrand: true, racketModel: true, tension: true, stringName: true, price: true,
+                id: true, racketBrand: true, racketModel: true, tension: true, stringName: true, crossStringName: true, price: true,
                 isDone: true, isPaid: true, isReturned: true, createdAt: true, user: { select: { username: true } },
             },
         }),
@@ -86,7 +86,7 @@ export default async function PlayerPage() {
                                         <div>
                                             <p className="font-semibold text-ink dark:text-white">{[job.racketBrand, job.racketModel].filter(Boolean).join(' ')}</p>
                                             <p className="text-xs text-muted">
-                                                {[job.stringName === 'Bobine du joueur' ? 'Votre cordage' : job.stringName, `${job.tension} kg`, job.user.username, job.createdAt.toLocaleDateString('fr-FR')].filter(Boolean).join(' · ')}
+                                                {[[job.stringName, job.crossStringName].filter(Boolean).map((name) => name === 'Bobine du joueur' ? 'Votre cordage' : name).join(' / '), `${job.tension} kg`, job.user.username, job.createdAt.toLocaleDateString('fr-FR')].filter(Boolean).join(' · ')}
                                             </p>
                                         </div>
                                         <div className="flex items-center gap-3 text-sm">

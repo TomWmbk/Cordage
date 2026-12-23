@@ -234,12 +234,28 @@ function parseRacketInput(formData: FormData): ValidationResult<RacketInput> {
     }
 }
 
+export type CrossString = { stringSource: StringSource; stringId: number | null; playerStringName: string | null }
+
+// Hybride : second cordage pour les travers, absent si la case n'est pas cochée.
+function parseCrossString(formData: FormData, mains: RacketInput): ValidationResult<CrossString | null> {
+    if (formData.get('hybrid') !== 'on') return { ok: true, data: null }
+    const source = formData.get('crossStringSource')
+    if (typeof source !== 'string' || !STRING_SOURCES.includes(source as StringSource)) return { ok: false, error: 'Cordage des travers invalide' }
+    const rawId = finiteNumber(formData.get('crossStringId'))
+    const nameValue = formData.get('crossPlayerStringName')
+    const playerStringName = typeof nameValue === 'string' && nameValue.trim() ? nameValue.trim().slice(0, 120) : null
+    if (source === 'shop' && (rawId === null || !Number.isInteger(rawId) || rawId <= 0)) return { ok: false, error: 'Choisissez le cordage des travers' }
+    if (source === 'shop' && mains.stringSource === 'shop' && rawId === mains.stringId) return { ok: false, error: 'Choisissez deux cordages différents pour un hybride' }
+    return { ok: true, data: { stringSource: source as StringSource, stringId: source === 'shop' ? rawId : null, playerStringName: source === 'player' ? playerStringName : null } }
+}
+
 export function parseJobInput(formData: FormData): ValidationResult<RacketInput & {
     customerId: number | null
     firstName: string
     lastName: string | null
     discount: number
     cost: number
+    cross: CrossString | null
 }> {
     const firstName = boundedText(formData.get('firstName'), 80)
     const lastNameValue = formData.get('lastName')
@@ -257,8 +273,10 @@ export function parseJobInput(formData: FormData): ValidationResult<RacketInput 
     if (!racket.ok) return racket
     if (discount < 0 || discount > 10_000) return { ok: false, error: 'Remise invalide' }
     if (cost < 0 || cost > 10_000) return { ok: false, error: 'Coût invalide' }
+    const cross = parseCrossString(formData, racket.data)
+    if (!cross.ok) return cross
 
-    return { ok: true, data: { ...racket.data, customerId: rawCustomerId, firstName, lastName, discount, cost } }
+    return { ok: true, data: { ...racket.data, customerId: rawCustomerId, firstName, lastName, discount, cost, cross: cross.data } }
 }
 
 export function parseStringingRequestInput(formData: FormData): ValidationResult<RacketInput & {
@@ -282,14 +300,26 @@ export function calculateJobPrice({
     stringPrice,
     stringSource,
     discount,
+    cross,
 }: {
     laborPrice: number
     stringPrice: number | null
     stringSource: StringSource
     discount: number
+    cross?: { stringPrice: number | null; stringSource: StringSource } | null
 }): number {
-    const standardPrice = laborPrice + (stringSource === 'shop' ? (stringPrice ?? 0) : 0)
+    const mains = stringSource === 'shop' ? (stringPrice ?? 0) : 0
+    // Un hybride utilise une demi-garniture de chaque cordage.
+    const strings = cross ? (mains + (cross.stringSource === 'shop' ? (cross.stringPrice ?? 0) : 0)) / 2 : mains
+    const standardPrice = laborPrice + strings
     return Math.max(0, Math.round((standardPrice - discount) * 100) / 100)
+}
+
+export function jobStringLabel(job: { stringName: string | null; stringSource: string; crossStringName?: string | null; crossStringSource?: string | null }): string {
+    const mains = job.stringSource === 'player' ? job.stringName ?? 'Bobine du joueur' : job.stringName ?? 'Cordage atelier'
+    if (!job.crossStringSource) return mains
+    const crosses = job.crossStringName ?? (job.crossStringSource === 'player' ? 'Bobine du joueur' : 'Cordage atelier')
+    return `${mains} / ${crosses}`
 }
 
 export function revenueForJob(job: { price: number; cost?: number; isPaid: boolean }): number {

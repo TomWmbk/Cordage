@@ -8,7 +8,7 @@ import { Input } from '@/components/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/card'
 import { Search, X, Crosshair, Plus, PackageCheck, UserRound, Pencil, Save } from 'lucide-react'
 import { balanceLabel, parseCents, toCents } from '@/lib/customer-balance'
-import { customerDisplayName, formatEuros } from '@/lib/domain'
+import { calculateJobPrice, customerDisplayName, formatEuros } from '@/lib/domain'
 
 
 type StringReference = {
@@ -41,6 +41,7 @@ export type EditableJob = {
     stringSource: 'shop' | 'player'
     stringId: number | null
     playerStringName: string | null
+    cross: { stringSource: 'shop' | 'player'; stringId: number | null; playerStringName: string | null } | null
     discount: number
     price: number
     priceLocked: boolean
@@ -74,6 +75,9 @@ export function NewJobForm({
     const [tension, setTension] = useState(editingJob?.tension ?? '')
     const [selectedStringId, setSelectedStringId] = useState(editingJob?.stringId?.toString() ?? '')
     const [stringSource, setStringSource] = useState<'shop' | 'player'>(editingJob?.stringSource ?? 'shop')
+    const [hybrid, setHybrid] = useState(Boolean(editingJob?.cross))
+    // "player" ou l'id d'une bobine de l'atelier.
+    const [crossChoice, setCrossChoice] = useState(editingJob?.cross ? editingJob.cross.stringSource === 'player' ? 'player' : editingJob.cross.stringId?.toString() ?? '' : '')
 
     const [showDiscount, setShowDiscount] = useState(Boolean(editingJob?.discount))
     const [discountAmount, setDiscountAmount] = useState(editingJob?.discount ? editingJob.discount.toString() : '')
@@ -88,18 +92,28 @@ export function NewJobForm({
     const tensionInputRef = useRef<HTMLInputElement>(null)
     const canAddSecondTension = /^\d{1,2}([.,]\d)?$/.test(tension)
     const selectedString = stringReferences.find((reference) => reference.id.toString() === selectedStringId)
-    const stringPrice = stringSource === 'shop' ? selectedString?.price ?? 0 : 0
-    const standardPrice = Math.round((laborPrice + stringPrice) * 100) / 100
+    const crossSource = crossChoice === 'player' ? 'player' : 'shop'
+    const crossString = stringReferences.find((reference) => reference.id.toString() === crossChoice)
+    const standardPrice = calculateJobPrice({
+        laborPrice,
+        stringPrice: selectedString?.price ?? null,
+        stringSource,
+        discount: 0,
+        cross: hybrid ? { stringPrice: crossString?.price ?? null, stringSource: crossSource } : null,
+    })
     const parsedDiscount = Number(discountAmount)
     const appliedDiscount = showDiscount && Number.isFinite(parsedDiscount) ? Math.max(0, parsedDiscount) : 0
-    const sameString = editingJob && editingJob.stringSource === stringSource && (stringSource === 'player' || editingJob.stringId === selectedString?.id)
+    const sameCross = editingJob && (editingJob.cross
+        ? hybrid && editingJob.cross.stringSource === crossSource && (crossSource === 'player' || editingJob.cross.stringId === crossString?.id)
+        : !hybrid)
+    const sameString = editingJob && sameCross && editingJob.stringSource === stringSource && (stringSource === 'player' || editingJob.stringId === selectedString?.id)
     const quote = sameString ? editingJob.price + editingJob.discount : standardPrice
     const finalPrice = editingJob?.priceLocked ? editingJob.price : Math.max(0, toCents(quote - appliedDiscount) / 100)
-    const hasQuote = stringSource === 'player' || selectedString !== undefined
+    const hasQuote = (stringSource === 'player' || selectedString !== undefined) && (!hybrid || crossChoice === 'player' || crossString !== undefined)
     const canApplyCredit = !editingJob && hasQuote && balanceCents > 0 && finalPrice > 0
     const creditUsed = applyCredit && canApplyCredit ? Math.min(balanceCents, toCents(finalPrice)) : 0
     const stillDue = toCents(finalPrice) - creditUsed - (parseCents(received) ?? 0)
-    const isDirty = Boolean(firstName || lastName || sport || racketBrand || racketModel || tension || selectedStringId || stringSource !== 'shop' || showDiscount)
+    const isDirty = Boolean(firstName || lastName || sport || racketBrand || racketModel || tension || selectedStringId || stringSource !== 'shop' || hybrid || showDiscount)
 
     useEffect(() => {
         if (editingJob) cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -160,6 +174,8 @@ export function NewJobForm({
         setTension('')
         setSelectedStringId('')
         setStringSource('shop')
+        setHybrid(false)
+        setCrossChoice('')
         setShowDiscount(false)
         setDiscountAmount('')
         setBalanceCents(0)
@@ -350,7 +366,7 @@ export function NewJobForm({
                     <div className="md:col-span-7">
                         {stringSource === 'shop' ? (
                             <>
-                                <label htmlFor="job-string" className="mb-2 block text-xs font-bold uppercase tracking-wide text-muted">Cordage atelier</label>
+                                <label htmlFor="job-string" className="mb-2 block text-xs font-bold uppercase tracking-wide text-muted">{hybrid ? 'Cordage montants' : 'Cordage atelier'}</label>
                                 <select
                                     name="stringId"
                                     id="job-string"
@@ -369,7 +385,7 @@ export function NewJobForm({
                             </>
                         ) : (
                             <>
-                                <label htmlFor="player-string-name" className="mb-2 block text-xs font-bold uppercase tracking-wide text-muted">Cordage du joueur</label>
+                                <label htmlFor="player-string-name" className="mb-2 block text-xs font-bold uppercase tracking-wide text-muted">{hybrid ? 'Cordage montants (joueur)' : 'Cordage du joueur'}</label>
                                 <Input
                                     name="playerStringName"
                                     id="player-string-name"
@@ -487,6 +503,41 @@ export function NewJobForm({
                                 </Button>
                             )}
                         </div>
+                    </div>
+
+                    <div className="md:col-span-12">
+                        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
+                            <input type="checkbox" name="hybrid" checked={hybrid} onChange={(event) => setHybrid(event.target.checked)} className="h-4 w-4 accent-ink dark:accent-white" />
+                            Hybride : un autre cordage pour les travers
+                        </label>
+                        {hybrid && (
+                            <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <div>
+                                    <label htmlFor="job-cross-string" className="mb-2 block text-xs font-bold uppercase tracking-wide text-muted">Cordage travers</label>
+                                    <input type="hidden" name="crossStringSource" value={crossSource} />
+                                    {crossSource === 'shop' && <input type="hidden" name="crossStringId" value={crossChoice} />}
+                                    <select
+                                        id="job-cross-string"
+                                        value={crossChoice}
+                                        onChange={(event) => setCrossChoice(event.target.value)}
+                                        required
+                                        className="flex h-11 w-full rounded-sm border border-line bg-surface-strong px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acid dark:text-white"
+                                    >
+                                        <option value="">Sélectionner...</option>
+                                        {stringReferences.filter((str) => stringSource !== 'shop' || str.id.toString() !== selectedStringId).map((str) => (
+                                            <option key={str.id} value={str.id}>{str.brand} {str.model} {str.gauge}</option>
+                                        ))}
+                                        <option value="player">Bobine du joueur</option>
+                                    </select>
+                                </div>
+                                {crossSource === 'player' && (
+                                    <div>
+                                        <label htmlFor="job-cross-player-string" className="mb-2 block text-xs font-bold uppercase tracking-wide text-muted">Cordage travers (joueur)</label>
+                                        <Input id="job-cross-player-string" name="crossPlayerStringName" maxLength={120} defaultValue={editingJob?.cross?.playerStringName ?? ''} placeholder="Marque / modèle (facultatif)" />
+                                    </div>
+                                )}
+                            </div>
+                        )}
                     </div>
 
                     {!editingJob && (
