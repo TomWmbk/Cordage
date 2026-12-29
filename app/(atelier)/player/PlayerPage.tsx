@@ -56,7 +56,7 @@ export default async function PlayerPage() {
             where: { customer: { playerId: player.id } },
             orderBy: { createdAt: 'desc' },
             take: 20,
-            select: { id: true, racketBrand: true, racketModel: true, tension: true, status: true, createdAt: true, stringer: { select: { username: true } } },
+            select: { id: true, racketBrand: true, racketModel: true, tension: true, crossStringSource: true, status: true, createdAt: true, stringer: { select: { username: true } } },
         }),
     ])
 
@@ -108,7 +108,7 @@ export default async function PlayerPage() {
                                 {requests.map((request) => (
                                     <li key={request.id} className={rowStyle}>
                                         <div>
-                                            <p className="font-semibold text-ink dark:text-white">{[request.racketBrand, request.racketModel].filter(Boolean).join(' ')} · {request.tension} kg</p>
+                                            <p className="font-semibold text-ink dark:text-white">{[request.racketBrand, request.racketModel].filter(Boolean).join(' ')} · {request.tension} kg{request.crossStringSource ? ' · hybride' : ''}</p>
                                             <p className="text-xs text-muted">{request.stringer.username} · {request.createdAt.toLocaleDateString('fr-FR')}</p>
                                         </div>
                                         <div className="flex items-center gap-3">

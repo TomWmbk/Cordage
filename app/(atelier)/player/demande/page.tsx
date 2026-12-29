@@ -1,4 +1,4 @@
-import { availableStringReference } from '@/lib/reel-stock'
+import { lengthsBySport } from '@/lib/string-lengths'
 import Link from 'next/link'
 import { db } from '@/lib/db'
 import { PageIntro } from '@/components/page-intro'
@@ -22,10 +22,11 @@ export default async function StringingRequestPage() {
                     username: true,
                     laborPrice: true,
                     stringReferences: {
-                        where: availableStringReference,
+                        where: { isInStock: true },
                         orderBy: { brand: 'asc' },
-                        select: { id: true, brand: true, model: true, gauge: true, price: true },
+                        select: { id: true, brand: true, model: true, gauge: true, price: true, purchases: { select: { remainingCm: true } } },
                     },
+                    stringingLengths: true,
                 },
             },
         },
@@ -34,7 +35,12 @@ export default async function StringingRequestPage() {
         id: user.id,
         name: user.username,
         laborPrice: user.laborPrice,
-        strings: user.stringReferences,
+        // Ne transmet que la plus longue bobine : elle suffit pour savoir si le sport choisi passe.
+        strings: user.stringReferences.map(({ purchases, ...reference }) => ({
+            ...reference,
+            longestCm: purchases.length ? Math.max(...purchases.map(({ remainingCm }) => remainingCm)) : null,
+        })),
+        lengths: lengthsBySport(user.stringingLengths),
         brands: await getRacketBrands(user.id),
         sport,
         defaultTension,

@@ -12,7 +12,7 @@ export async function DELETE(_request: Request, { params }: Context) {
     return actionResponse(await deleteStringReference(routeId((await params).id)))
 }
 
-// Nouvelle bobine. Corps : { purchasePrice, capacity, remaining? }
+// Nouvelle bobine. Corps : { purchasePrice, length, remainingLength? } en mètres
 export async function POST(request: Request, { params }: Context) {
     return actionResponse(await addReelPurchase(routeId((await params).id), toFormData(await readJson(request))))
 }

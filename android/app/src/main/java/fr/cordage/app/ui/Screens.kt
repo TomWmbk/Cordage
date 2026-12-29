@@ -64,13 +64,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fr.cordage.app.data.Customer
 import fr.cordage.app.data.Reel
+import fr.cordage.app.data.StatsFilter
+import fr.cordage.app.data.TimePoint
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-private val MONTHS = listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D")
+private val PERIODS = listOf("1m" to "1 mois", "6m" to "6 mois", "12m" to "1 an", "all" to "Tout")
+private val STATES = listOf("todo" to "À corder", "done" to "Raquettes faites", "ready-unpaid" to "Prêtes non payées", "ready-paid" to "Prêtes payées", "returned-unpaid" to "Rendues non payées", "closed" to "Rendues et payées")
 
 fun shortDate(iso: String): String = runCatching {
     OffsetDateTime.parse(iso).format(DateTimeFormatter.ofPattern("d MMM yy", Locale.FRENCH))
@@ -79,6 +82,8 @@ fun shortDate(iso: String): String = runCatching {
 private fun daysSince(iso: String?): Long? = iso?.let {
     runCatching { ChronoUnit.DAYS.between(OffsetDateTime.parse(it).toLocalDate(), LocalDate.now()) }.getOrNull()
 }
+
+private fun signedCents(cents: Int) = (if (cents > 0) "+" else "") + euroCents(cents)
 
 @Composable
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
@@ -129,7 +134,7 @@ fun ClientsScreen(vm: AppViewModel, onOpen: (Customer) -> Unit) {
     var filter by remember { mutableStateOf("all") }
     val customers = vm.overview?.customers.orEmpty()
         .filter { it.fullName.contains(query.trim(), ignoreCase = true) || (it.phone ?: "").contains(query.trim()) }
-        .filter { filter == "all" || it.dueCents > 0 }
+        .filter { filter == "all" || it.balanceCents < 0 }
     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             ScreenHeader("${vm.overview?.customers?.size ?: 0} clients", "Clients")
@@ -155,7 +160,7 @@ fun ClientsScreen(vm: AppViewModel, onOpen: (Customer) -> Unit) {
                     val last = daysSince(c.lastJobAt)?.let { if (it == 0L) "aujourd'hui" else "il y a $it j" } ?: "aucune pose"
                     Text("${c.sport} · ${c.jobCount} pose${if (c.jobCount > 1) "s" else ""} · $last", style = Type.small, color = p.muted, maxLines = 1)
                 }
-                if (c.dueCents > 0) Text(euroCents(c.dueCents), style = Type.body.copy(fontWeight = FontWeight.ExtraBold), color = p.paye)
+                if (c.balanceCents != 0) Text(signedCents(c.balanceCents), style = Type.body.copy(fontWeight = FontWeight.ExtraBold), color = if (c.balanceCents < 0) p.paye else p.fait)
             }
         }
         if (customers.isEmpty()) item { Text("Aucun client.", style = Type.body, color = p.muted, modifier = Modifier.padding(16.dp)) }
@@ -183,8 +188,8 @@ fun ClientDetailScreen(vm: AppViewModel, start: Customer, onBack: () -> Unit, on
             Text(listOfNotNull(summary.sport, summary.phone).joinToString(" · "), style = Type.small, color = p.muted, modifier = Modifier.padding(bottom = 12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Tile("${jobs.size}", "Poses")
-                Tile(euro(spent), "Dépensé")
-                Tile(euroCents(summary.dueCents), "Reste", color = if (summary.dueCents > 0) p.paye else null)
+                Tile(euro(spent), "Facturé")
+                Tile(signedCents(summary.balanceCents), if (summary.balanceCents > 0) "Crédit" else "Solde", color = if (summary.balanceCents < 0) p.paye else if (summary.balanceCents > 0) p.fait else null)
             }
             Spacer(Modifier.height(10.dp))
             Panel {
@@ -225,7 +230,7 @@ fun ClientDetailScreen(vm: AppViewModel, start: Customer, onBack: () -> Unit, on
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(euro(j.price), style = Type.body.copy(fontWeight = FontWeight.ExtraBold), color = p.ink)
-                    Text(if (j.isPaid) "payée" else "à régler", style = Type.label, color = if (j.isPaid) p.fait else p.paye)
+                    Text(if (j.isPaid) "payée" else if (j.isReturned) "rendue, non payée" else "pas encore rendue", style = Type.label, color = if (j.isPaid) p.fait else if (j.isReturned) p.paye else p.muted)
                 }
             }
         }
@@ -236,7 +241,8 @@ fun ClientDetailScreen(vm: AppViewModel, start: Customer, onBack: () -> Unit, on
 
     if (sheet != null && detail != null) {
         ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = p.surface, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            if (sheet == "edit") CustomerEditSheet(vm, detail) { sheet = null } else InviteSheet(vm, detail) { sheet = null }
+            // Fiche enregistrée : retour à la liste, déjà rechargée.
+            if (sheet == "edit") CustomerEditSheet(vm, detail) { sheet = null; onBack() } else InviteSheet(vm, detail) { sheet = null }
         }
     }
     if (confirmDelete) {
@@ -296,8 +302,8 @@ fun StockScreen(vm: AppViewModel) {
 @Composable
 private fun ReelCard(r: Reel, onClick: () -> Unit) {
     val p = LocalPalette.current
-    val ratio = if (r.remaining != null && r.capacity > 0) r.remaining.toFloat() / r.capacity else null
-    val low = r.remaining != null && r.remaining <= 3
+    val ratio = if (r.remainingCm != null && r.lengthCm > 0) r.remainingCm.toFloat() / r.lengthCm else null
+    val low = r.remaining != null && r.remaining < 5
     val color = if (low) p.paye else p.fait
     val sweep by animateFloatAsState((ratio ?: 0f) * 360f, tween(700), label = "ring")
     Row(
@@ -318,8 +324,8 @@ private fun ReelCard(r: Reel, onClick: () -> Unit) {
             Text(r.name, style = Type.body.copy(fontWeight = FontWeight.Bold), color = if (r.isInStock) p.ink else p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val left = when {
                 r.remaining == null -> "Pas de bobine enregistrée"
-                r.remaining == 0 -> "Bobine vide"
-                else -> "${r.remaining} pose${if (r.remaining > 1) "s" else ""} restantes"
+                r.remaining == 0 -> "Plus assez pour une pose (${metres(r.remainingCm ?: 0)})"
+                else -> "${metres(r.remainingCm ?: 0)} · environ ${r.remaining} pose${if (r.remaining > 1) "s" else ""}"
             }
             Text(left, style = Type.small, color = if (low) p.paye else p.muted)
             val weeks = if (r.remaining != null && r.jobsPerWeek > 0) r.remaining / r.jobsPerWeek else null
@@ -331,43 +337,61 @@ private fun ReelCard(r: Reel, onClick: () -> Unit) {
     }
 }
 
+// Même encadré que sur le site : période, sport, chiffres puis état des raquettes.
 @Composable
-fun StatsScreen(vm: AppViewModel) {
+fun StatsScreen(vm: AppViewModel, onOpenCustomer: (Int) -> Unit) {
     val p = LocalPalette.current
-    LaunchedEffect(Unit) { vm.loadStats() }
+    // Chaque ouverture repart sur « Tout ».
+    LaunchedEffect(Unit) { vm.loadStats(StatsFilter()) }
     val s = vm.stats
-    val years = (s?.years ?: listOf(LocalDate.now().year))
+    val filter = vm.statsFilter
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 40.dp)) {
-        ScreenHeader(if (vm.statsYear == 0) "Toutes les années" else "Année ${vm.statsYear}", "Stats")
-        Chips(years.map { it.toString() to it.toString() } + ("0" to "Tout"), vm.statsYear.toString()) { vm.loadStats(year = it?.toIntOrNull() ?: 0) }
-        Spacer(Modifier.height(6.dp))
-        Chips(listOf<Pair<String?, String>>(null to "Tous sports") + SPORTS.map { it to it }, vm.statsSport) { vm.loadStats(sport = it) }
-        Spacer(Modifier.height(6.dp))
-        Chips(listOf(null to "Tous cordages", "shop" to "Atelier", "player" to "Joueur", "hybrid" to "Hybride"), vm.statsString) { vm.loadStats(string = it) }
-        Spacer(Modifier.height(12.dp))
+        ScreenHeader(PERIODS.firstOrNull { it.first == filter.period }?.let { if (it.first == "all") "Depuis le début" else "Sur ${it.second}" } ?: "Année ${filter.period}", "Stats")
         if (s == null) {
             Text("Chargement…", style = Type.body, color = p.muted)
             return@Column
         }
-        Panel {
+        Panel(padding = 10.dp) {
             Column {
-                Text("Chiffre d'affaires encaissé", style = Type.label, color = p.muted)
-                Text(euro(s.revenue), style = Type.title.copy(fontSize = Type.title.fontSize * 1.3f), color = p.ink)
-                val rate = if (s.revenue > 0) (s.margin / s.revenue * 100).toInt() else 0
-                Text("Marge ${euro(s.margin)} · $rate %", style = Type.small.copy(fontWeight = FontWeight.Bold), color = p.fait)
+                Chips(PERIODS + s.years.map { it.toString() to it.toString() }, filter.period) { vm.loadStats(filter.copy(period = it ?: "all")) }
+                Chips(listOf<Pair<String?, String>>(null to "Tous sports") + SPORTS.map { it to it }, filter.sport) { vm.loadStats(filter.copy(sport = it)) }
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Tile("${s.volume}", "Raquettes faites")
+                    Tile(euro(s.revenue), "Montant encaissé")
+                }
+                Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Tile(euro(s.margin), "Bénéfice", color = p.fait)
+                    Tile(euro(if (s.debt > 0) -s.debt else 0.0), "Solde à encaisser", color = if (s.debt > 0) p.paye else null)
+                }
+                Chips(listOf<Pair<String?, String>>(null to "Toutes ${s.states.filter { it.state == "todo" || it.state == "done" }.sumOf { it.count }}") + STATES.map { (key, label) -> key to "$label ${s.states.firstOrNull { it.state == key }?.count ?: 0}" }, filter.state) {
+                    vm.loadStats(filter.copy(state = it))
+                }
+                Text(listOfNotNull(
+                    if (s.average > 0) "Prix moyen ${euro(s.average)}" else null,
+                    "${s.customers} client${if (s.customers > 1) "s" else ""}",
+                    if (s.upcoming > 0) "${euro(s.upcoming)} à venir à la remise" else null,
+                ).joinToString(" · "), style = Type.small, color = p.muted)
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Tile("${s.volume}", "Poses faites")
-            Tile(euro(s.average), "Ticket moyen")
-            Tile("${s.customers}", "Clients")
+        if (filter.state != null) {
+            Spacer(Modifier.height(12.dp))
+            s.jobs.forEach { j ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).background(p.surface).border(1.dp, p.line).clickable { onOpenCustomer(j.customerId) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(j.customerName, style = Type.body.copy(fontWeight = FontWeight.Bold), color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${j.sport} · ${j.racket} · ${shortDate(j.createdAt)}", style = Type.small, color = p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(euro(j.price), style = Type.body.copy(fontWeight = FontWeight.ExtraBold), color = p.ink)
+                        if (j.dueCents > 0) Text("reste ${euroCents(j.dueCents)}", style = Type.label, color = if (j.isReturned) p.paye else p.muted)
+                    }
+                }
+            }
+            if (s.jobs.isEmpty()) Text("Aucune raquette avec ces filtres.", style = Type.small, color = p.muted)
+            if (s.total > s.jobs.size) Text("Les ${s.jobs.size} plus récentes sur ${s.total}.", style = Type.small, color = p.muted)
         }
-        Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Tile(euro(if (s.volume > 0) s.margin / s.volume else 0.0), "Marge / pose", color = p.fait)
-            Tile(euro(s.outstanding), "À encaisser", color = p.paye)
-        }
+        Spacer(Modifier.height(12.dp))
+        Chips(listOf(null to "Tous cordages", "shop" to "Atelier", "player" to "Joueur", "hybrid" to "Hybride"), filter.string) { vm.loadStats(filter.copy(string = it)) }
 
         Spacer(Modifier.height(18.dp))
         SectionTitle("Par sport", "${s.total} poses enregistrées")
@@ -384,13 +408,13 @@ fun StatsScreen(vm: AppViewModel) {
                     Count(row.returned, "rendues", p.rendu)
                     Count(row.returnedUnpaid, "rendues non payées", p.paye)
                 }
-                if (row.due > 0) Text("${euro(row.due)} à encaisser", style = Type.small.copy(fontWeight = FontWeight.Bold), color = p.paye, modifier = Modifier.padding(top = 6.dp))
+                if (row.due > 0) Text("Solde ${euro(-row.due)}", style = Type.small.copy(fontWeight = FontWeight.Bold), color = p.paye, modifier = Modifier.padding(top = 6.dp))
             }
         }
 
         Spacer(Modifier.height(18.dp))
-        SectionTitle(if (vm.statsYear == 0) "Poses par mois (toutes années)" else "Poses par mois")
-        MonthBars(s.months.map { it.volume })
+        SectionTitle("Raquettes faites")
+        TimeBars(s.timeline)
 
         if (s.week.size == 7) {
             Spacer(Modifier.height(18.dp))
@@ -442,18 +466,22 @@ private fun WeekBars(values: List<Int>) {
 }
 
 @Composable
-private fun MonthBars(values: List<Int>) {
+private fun TimeBars(points: List<TimePoint>) {
     val p = LocalPalette.current
-    val max = values.maxOrNull()?.coerceAtLeast(1) ?: 1
-    val current = LocalDate.now().monthValue - 1
-    Row(Modifier.fillMaxWidth().height(130.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
-        values.take(12).forEachIndexed { i, v ->
+    if (points.isEmpty()) return
+    val max = points.maxOf { it.volume }.coerceAtLeast(1)
+    // Sur un mois, 31 barres : seules les dates de repère sont écrites.
+    val dense = points.size > 13
+    Row(Modifier.fillMaxWidth().height(110.dp), horizontalArrangement = Arrangement.spacedBy(if (dense) 2.dp else 4.dp), verticalAlignment = Alignment.Bottom) {
+        points.forEachIndexed { i, point ->
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
-                if (v > 0) Text("$v", style = Type.label, color = p.muted)
-                Box(Modifier.fillMaxWidth().fillMaxHeight(0.78f * v / max + 0.01f).background(if (i == current) p.fait else p.line))
-                Text(MONTHS[i], style = Type.label, color = p.muted, textAlign = TextAlign.Center)
+                if (point.volume > 0 && !dense) Text("${point.volume}", style = Type.label, color = p.muted)
+                Box(Modifier.fillMaxWidth().fillMaxHeight(0.8f * point.volume / max + 0.01f).background(if (i == points.lastIndex) p.fait else p.line))
             }
         }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        listOf(points.first(), points[points.size / 2], points.last()).distinct().forEach { Text(it.label, style = Type.label, color = p.muted) }
     }
 }
 
@@ -477,6 +505,8 @@ fun SettingsScreen(vm: AppViewModel, onExport: () -> Unit) {
                 Text("Le cordage s'ajoute au prix de la pose.", style = Type.small, color = p.muted, modifier = Modifier.padding(top = 6.dp))
             }
         }
+        Spacer(Modifier.height(10.dp))
+        LengthSettings(vm)
         Spacer(Modifier.height(10.dp))
         Panel {
             Column {

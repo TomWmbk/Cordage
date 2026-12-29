@@ -1,35 +1,49 @@
 import { formatEuros } from './domain.ts'
 
-export function racketReadyEmail(job: {
+type ReadyJob = {
     customerFirstName: string
     racketBrand: string
     racketModel: string | null
     stringName: string | null
     crossStringName?: string | null
     tension: string
-    price: number
-    isPaid: boolean
+    dueCents: number
     atelierName: string
-    canReply: boolean
-}): { subject: string; text: string } {
-    const racket = [job.racketBrand, job.racketModel].filter(Boolean).join(' ')
-    const ownString = (name: string | null) => name === 'Bobine du joueur' ? 'votre cordage' : name
-    const stringName = job.crossStringName ? `${ownString(job.stringName)} / ${ownString(job.crossStringName)}` : ownString(job.stringName)
-    const stringing = [stringName, `${job.tension} kg`].filter(Boolean).join(', ')
+}
 
+// Même texte pour l'e-mail, WhatsApp sur le site et l'app Android.
+function readyLines(job: ReadyJob, closing: string[]) {
+    const racket = [job.racketBrand === 'Non renseignée' ? null : job.racketBrand, job.racketModel].filter(Boolean).join(' ')
+    const strings = [job.stringName, job.crossStringName].filter(Boolean).map((name) => name === 'Bobine du joueur' ? 'votre cordage' : name)
+    const stringing = [strings.join(' / '), `${job.tension} kg`].filter(Boolean).join(', ')
+
+    return [
+        `Bonjour ${job.customerFirstName},`,
+        '',
+        'J’espère que vous allez bien.',
+        `Votre raquette${racket ? ` ${racket}` : ''} est prête (${stringing}). Vous pouvez passer la récupérer quand cela vous arrange.`,
+        '',
+        job.dueCents > 0
+            ? `Le règlement de ${formatEuros(job.dueCents / 100)} pourra se faire à ce moment-là.`
+            : 'Tout est déjà réglé, vous n’avez rien à prévoir.',
+        '',
+        ...closing,
+    ].join('\n')
+}
+
+export function racketReadyEmail({ canReply, ...job }: ReadyJob & { canReply: boolean }): { subject: string; text: string } {
     return {
         subject: 'Votre raquette est prête',
-        text: [
-            `Bonjour ${job.customerFirstName},`,
-            '',
-            `Votre raquette ${racket} est prête (${stringing}).`,
-            job.isPaid ? 'Elle est déjà réglée.' : `Montant à régler : ${formatEuros(job.price)}.`,
-            '',
-            ...(job.canReply ? ['Répondez à cet e-mail pour convenir du moment où la récupérer.', ''] : []),
-            'À bientôt,',
+        text: readyLines(job, [
+            ...(canReply ? ['Si vous avez une question, répondez simplement à cet e-mail.', ''] : []),
+            'Merci de votre confiance et à bientôt,',
             `${job.atelierName} — via Cordage`,
-        ].join('\n'),
+        ]),
     }
+}
+
+export function racketReadyMessage(job: ReadyJob): string {
+    return readyLines(job, ['Merci de votre confiance et à bientôt,', job.atelierName])
 }
 
 function signed(lines: string[], senderName: string): string {

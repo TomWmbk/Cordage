@@ -29,7 +29,7 @@ export function AccountSecurityForm({ isPlayer = false }: { isPlayer?: boolean }
             const result = await changePassword(formData)
             if (result.ok) {
                 form.reset()
-                setPasswordSuccess('Mot de passe modifié.')
+                setPasswordSuccess('Mot de passe modifié. Vos autres appareils sont déconnectés.')
             } else setPasswordError(result.error)
         } catch {
             setPasswordError('Impossible de modifier le mot de passe. Réessayez.')
@@ -82,6 +82,7 @@ export function AccountSecurityForm({ isPlayer = false }: { isPlayer?: boolean }
                             <Input id="confirm-password" name="confirmPassword" type="password" autoComplete="new-password" minLength={8} maxLength={128} required />
                         </div>
                         <div className="space-y-3 md:col-span-3">
+                            <p className="text-sm text-muted">Changer le mot de passe déconnecte vos autres appareils.</p>
                             {passwordError && <p role="alert" className={alertStyle}>{passwordError}</p>}
                             {passwordSuccess && <p role="status" className={successStyle}>{passwordSuccess}</p>}
                             <Button type="submit" disabled={pending !== null} className="w-full sm:w-auto">

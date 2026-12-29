@@ -7,7 +7,8 @@ import { ActionError, runAction } from '@/lib/action-result'
 import { appUrl, sendMail } from '@/lib/mailer'
 import { racketReadyEmail } from '@/lib/notifications'
 import { customerBalance, customerBalances, parseCents, paymentForJob, paymentSelect, toCents } from '@/lib/customer-balance'
-import { claimStockAlert, consumeReel, restoreReel } from '@/lib/reel-inventory'
+import { claimStockAlert, consumeReel, loadLengths, restoreReels } from '@/lib/reel-inventory'
+import { cutsFor, formatMetres } from '@/lib/string-lengths'
 import { pricedJob, type Transaction } from '@/lib/jobs'
 import { canToggleJobStatus, customerDisplayName, customerMatchesSearch, isJobStatusField, matchingCustomers, parseJobInput } from '@/lib/domain'
 
@@ -84,7 +85,7 @@ export async function createJob(formData: FormData) {
     return runAction(async () => {
         const parsed = parseJobInput(formData)
         if (!parsed.ok) throw new ActionError(parsed.error)
-        const { tension, racketBrand, racketModel, stringSource, cost } = parsed.data
+        const { sport, tension, racketBrand, racketModel, stringSource, cost } = parsed.data
         const receivedInput = formData.get('received')
         const receivedCents = receivedInput === null || receivedInput === '' ? 0 : parseCents(receivedInput)
         if (receivedCents === null) throw new ActionError('Montant reçu invalide')
@@ -107,6 +108,7 @@ export async function createJob(formData: FormData) {
                 data: {
                     userId,
                     customerId: customer.id,
+                    sport,
                     tension,
                     racketBrand,
                     racketModel,
@@ -132,7 +134,7 @@ export async function updateJob(jobId: number, formData: FormData) {
         if (!Number.isSafeInteger(jobId) || jobId <= 0) throw new ActionError('Cordage invalide')
         const parsed = parseJobInput(formData)
         if (!parsed.ok) throw new ActionError(parsed.error)
-        const { tension, racketBrand, racketModel, stringSource } = parsed.data
+        const { sport, tension, racketBrand, racketModel, stringSource } = parsed.data
 
         await prisma.$transaction(async (transaction) => {
             const job = await transaction.racketJob.findFirst({ where: { id: jobId, userId } })
@@ -144,7 +146,8 @@ export async function updateJob(jobId: number, formData: FormData) {
                 && (job.stringReferenceId === stringReferenceId || (job.stringReferenceId === null && job.stringName === stringName))
                 && job.crossStringSource === cross.crossStringSource
                 && (job.crossStringReferenceId === cross.crossStringReferenceId || (job.crossStringReferenceId === null && job.crossStringName === cross.crossStringName))
-            if ((job.reelPurchaseId !== null || job.crossReelPurchaseId !== null) && !sameString) throw new ActionError('Marquez la raquette comme non faite avant de changer son cordage.')
+            const consumed = job.reelPurchaseId !== null || job.crossReelPurchaseId !== null
+            if (consumed && (!sameString || job.sport !== sport)) throw new ActionError('Marquez la raquette comme non faite avant de changer son cordage ou son sport.')
             const hasPayment = job.isPaid || (job.receivedCents ?? 0) > 0 || job.creditAppliedCents > 0
             const lockedPrice = hasPayment || job.isReturned
             const currentDiscount = Math.max(0, toCents(standardPrice) - toCents(job.price))
@@ -155,10 +158,11 @@ export async function updateJob(jobId: number, formData: FormData) {
                 where: { id: job.id },
                 data: {
                     customerId: customer.id,
+                    sport,
                     tension,
                     racketBrand,
                     racketModel,
-                    materialCost: sameString ? job.materialCost : materialCost,
+                    materialCost: sameString && job.sport === sport ? job.materialCost : materialCost,
                     stringReferenceId,
                     price: lockedPrice ? job.price : quotedPrice,
                     isPaid: lockedPrice ? job.isPaid : toCents(quotedPrice) === 0,
@@ -190,7 +194,7 @@ async function notifyRacketReady(
     })
     if (claimed.count === 0) return 'none'
 
-    const { subject, text } = racketReadyEmail({ ...job, price: paymentForJob(job).dueCents / 100, customerFirstName: customer.firstName, atelierName: stringer.username, canReply: Boolean(stringer.email) })
+    const { subject, text } = racketReadyEmail({ ...job, dueCents: paymentForJob(job).dueCents, customerFirstName: customer.firstName, atelierName: stringer.username, canReply: Boolean(stringer.email) })
     const sent = await sendMail({ to: customer.email, subject, text, senderName: stringer.username, replyTo: stringer.email })
     if (!sent) await prisma.racketJob.updateMany({ where: { id: job.id, userId }, data: { readyNotifiedAt: null } })
     return sent ? 'sent' : 'failed'
@@ -254,27 +258,28 @@ export async function toggleJobStatus(jobId: number, field: unknown, enabled: bo
                 return { job: null, alerts: [] }
             }
 
+            const hybrid = job.crossStringSource !== null
+            const cuts = cutsFor(await loadLengths(transaction, userId), job.sport, hybrid)
             const consumed = enabled && job.stringSource === 'shop'
-                ? await consumeReel(transaction, userId, job.stringReferenceId)
+                ? await consumeReel(transaction, userId, job.stringReferenceId, cuts.mainsCm)
                 : null
             const crossConsumed = enabled && job.crossStringSource === 'shop'
-                ? await consumeReel(transaction, userId, job.crossStringReferenceId)
+                ? await consumeReel(transaction, userId, job.crossStringReferenceId, cuts.crossesCm)
                 : null
-            if (!enabled && job.reelPurchaseId !== null) await restoreReel(transaction, job.reelPurchaseId)
-            if (!enabled && job.crossReelPurchaseId !== null) await restoreReel(transaction, job.crossReelPurchaseId)
-            const crossCost = job.crossStringSource === 'player' ? 0 : crossConsumed?.materialCost ?? null
-            const mainsCost = job.stringSource === 'player' ? 0 : consumed?.materialCost ?? null
+            if (!enabled) await restoreReels(transaction, job)
             // Sans bobine suivie, on garde le coût estimé à la saisie.
-            const materialCost = !job.crossStringSource
-                ? consumed?.materialCost
-                : mainsCost !== null && crossCost !== null && (consumed || crossConsumed) ? (mainsCost + crossCost) / 2 : undefined
+            const mainsCost = job.stringSource === 'player' ? 0 : consumed?.materialCost ?? null
+            const crossCost = !hybrid || job.crossStringSource === 'player' ? 0 : crossConsumed?.materialCost ?? null
+            const materialCost = (consumed || crossConsumed) && mainsCost !== null && crossCost !== null ? mainsCost + crossCost : job.materialCost
             await transaction.racketJob.update({
                 where: { id: job.id },
                 data: {
                     isDone: enabled,
                     reelPurchaseId: consumed?.reelPurchaseId ?? null,
+                    reelCm: consumed?.cutCm ?? null,
                     crossReelPurchaseId: crossConsumed?.reelPurchaseId ?? null,
-                    ...(materialCost !== undefined ? { materialCost } : {}),
+                    crossReelCm: crossConsumed?.cutCm ?? null,
+                    materialCost,
                 },
             })
             const alerts = stringer.email ? [
@@ -290,7 +295,7 @@ export async function toggleJobStatus(jobId: number, field: unknown, enabled: bo
                 to: stringer.email,
                 senderName: 'Cordage',
                 subject: `Stock bas · ${alert.name}`,
-                text: `Stock de ${alert.name} : ${alert.remaining} pose(s) restante(s). Pensez à réapprovisionner votre atelier.
+                text: `Il reste ${formatMetres(alert.remainingCm)} de ${alert.name}, soit environ ${alert.poses} pose(s). Pensez à réapprovisionner votre atelier.
 
 ${appUrl()}/stock`,
             }).then(async (sent) => {
@@ -312,8 +317,12 @@ export async function deleteJob(jobId: number) {
     return runAction(async () => {
         if (!Number.isSafeInteger(jobId) || jobId <= 0) throw new ActionError('Cordage invalide')
 
-        const { count } = await prisma.racketJob.deleteMany({ where: { id: jobId, userId } })
-        if (count === 0) throw new ActionError('Cordage introuvable')
+        await prisma.$transaction(async (transaction) => {
+            const job = await transaction.racketJob.findFirst({ where: { id: jobId, userId } })
+            if (!job) throw new ActionError('Cordage introuvable')
+            await transaction.racketJob.delete({ where: { id: job.id } })
+            await restoreReels(transaction, job)
+        })
 
         revalidateJobs()
     })

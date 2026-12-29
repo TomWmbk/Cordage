@@ -147,29 +147,33 @@ export async function acceptStringingRequest(requestId: number) {
             })
             if (!pending) throw new ActionError('Demande introuvable ou déjà traitée')
 
-            const priced = await pricedJob(transaction, stringer.id, stringer.laborPrice, {
+            const { standardPrice, ...priced } = await pricedJob(transaction, stringer.id, stringer.laborPrice, {
+                sport: SPORTS.find((sport) => sport === pending.sport) ?? 'Tennis',
                 stringSource: pending.stringSource === 'player' ? 'player' : 'shop',
                 stringId: pending.stringReferenceId,
                 playerStringName: pending.playerStringName,
+                cross: pending.crossStringSource === null ? null : {
+                    stringSource: pending.crossStringSource === 'player' ? 'player' : 'shop',
+                    stringId: pending.crossStringReferenceId,
+                    playerStringName: pending.crossPlayerStringName,
+                },
                 discount: 0,
             })
             const job = await transaction.racketJob.create({
                 data: {
                     userId: stringer.id,
                     customerId: pending.customerId,
+                    sport: pending.sport,
                     tension: pending.tension,
                     racketBrand: pending.racketBrand,
                     racketModel: pending.racketModel,
-                    materialCost: priced.materialCost,
-                    stringReferenceId: priced.stringReferenceId,
-                    price: priced.price,
-                    stringName: priced.stringName,
+                    ...priced,
                     stringSource: pending.stringSource,
                 },
             })
             await transaction.customer.update({
                 where: { id: pending.customerId },
-                data: { sport: pending.sport, defaultTension: pending.tension, defaultPrice: priced.standardPrice },
+                data: { sport: pending.sport, defaultTension: pending.tension, defaultPrice: standardPrice },
             })
             // Garde contre un double traitement : l'annulation du client ou un second clic.
             const { count } = await transaction.stringingRequest.updateMany({ where: { id: pending.id, status: 'pending' }, data: { status: 'accepted', jobId: job.id } })

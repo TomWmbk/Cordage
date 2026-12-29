@@ -1,31 +1,31 @@
 import { NextResponse } from 'next/server'
-import { db } from '@/lib/db'
 import { requireRole } from '@/lib/auth'
-import { STRING_FILTERS, activityStats, type StringFilter } from '@/lib/activity-stats'
-import { SPORTS } from '@/lib/domain'
+import { STATE_FILTERS, activityStats, filterJobs, parseJobFilter } from '@/lib/activity-stats'
+import { getReportJobs } from '@/lib/report-jobs'
 
 export const dynamic = 'force-dynamic'
 
-// Paramètres : year (ou "all"), sport?, string? ("shop" | "player" | "hybrid")
+// Paramètres : period ("1m" | "6m" | "12m" | "all" | année), sport?, string? ("shop" | "player" | "hybrid"), state?
 export async function GET(request: Request) {
     const { id: userId } = await requireRole('stringer')
-    const params = new URL(request.url).searchParams
-    const requested = Number(params.get('year'))
-    const year = params.get('year') === 'all' ? 'all' : Number.isInteger(requested) && requested > 2000 ? requested : new Date().getUTCFullYear()
-    const sport = SPORTS.find((value) => value === params.get('sport')) ?? null
-    const string = STRING_FILTERS.find((value) => value === params.get('string')) as StringFilter | undefined ?? null
-    const jobs = await db.racketJob.findMany({
-        where: { userId },
-        select: {
-            createdAt: true, materialCost: true, cost: true, isDone: true, customerId: true,
-            stringName: true, stringSource: true, stringReferenceId: true,
-            crossStringSource: true, crossStringName: true, crossStringReferenceId: true,
-            price: true, isPaid: true, isReturned: true, receivedCents: true, creditAppliedCents: true,
-            customer: { select: { sport: true } },
+    const filter = parseJobFilter(new URL(request.url).searchParams)
+    const all = await getReportJobs(userId)
+    const { states, ...stats } = activityStats(all, filter)
+    const years = [...new Set([new Date().getUTCFullYear(), ...all.map((job) => Number(job.createdAt.slice(0, 4)))])].sort((a, b) => b - a)
+
+    return NextResponse.json({
+        ok: true,
+        data: {
+            ...stats,
+            years,
+            reels: stats.reels.slice(0, 6),
+            states: STATE_FILTERS.map((state) => ({ state, count: states[state] })),
+            jobs: filter.state ? filterJobs(all, filter).slice(0, 50).map(({ id, customerId, customerName, sport, racket, price, dueCents, isReturned, createdAt }) => ({ id, customerId, customerName, sport, racket, price, dueCents, isReturned, createdAt })) : [],
+            // Lus par les versions 0.2 de l'app Android.
+            year: typeof filter.period === 'number' ? filter.period : 0,
+            months: stats.timeline.slice(-12).map(({ volume, revenue }, month) => ({ month, volume, revenue })),
+            outstanding: stats.debt,
+            returnedUnpaid: stats.debt,
         },
     })
-    const all = jobs.map(({ customer, ...job }) => ({ ...job, sport: customer.sport, createdAt: job.createdAt.toISOString() }))
-    const stats = activityStats(all, year, { sport, string })
-    const years = [...new Set([new Date().getUTCFullYear(), ...all.map((job) => new Date(job.createdAt).getUTCFullYear())])].sort((a, b) => b - a)
-    return NextResponse.json({ ok: true, data: { year: year === 'all' ? 0 : year, years, sport, string, ...stats, reels: stats.reels.slice(0, 6) } })
 }

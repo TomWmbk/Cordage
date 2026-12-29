@@ -2,7 +2,10 @@ import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { requireRole } from '@/lib/auth'
 import { customerBalances, paymentForJob, paymentSelect } from '@/lib/customer-balance'
-import { availableStringReference, summarizeReels } from '@/lib/reel-stock'
+import { availableStringReference, posesLeft } from '@/lib/reel-stock'
+import { loadLengths } from '@/lib/reel-inventory'
+import { poseLength, smallestCut } from '@/lib/string-lengths'
+import { racketReadyMessage } from '@/lib/notifications'
 import { calculateJobPrice, formatUserReference, jobStringLabel } from '@/lib/domain'
 import { getRacketBrands } from '@/lib/racket-brands'
 
@@ -11,11 +14,12 @@ export const dynamic = 'force-dynamic'
 export async function GET() {
     const user = await requireRole('stringer')
     const userId = user.id
+    const lengths = await loadLengths(db, userId)
 
     const [jobs, customers, allJobs, strings, pendingStringing, pendingLinks, brands, prices] = await Promise.all([
         db.racketJob.findMany({
             where: { userId, OR: [{ isDone: false }, { isPaid: false }, { isReturned: false }] },
-            include: { customer: { select: { id: true, firstName: true, lastName: true, phone: true, sport: true } } },
+            include: { customer: { select: { id: true, firstName: true, lastName: true, phone: true } } },
             orderBy: { createdAt: 'desc' },
         }),
         db.customer.findMany({
@@ -29,9 +33,9 @@ export async function GET() {
             select: { customerId: true, createdAt: true, racketBrand: true, racketModel: true, tension: true, stringReferenceId: true, stringSource: true, stringName: true, crossStringSource: true, crossStringReferenceId: true, crossStringName: true, ...paymentSelect },
         }),
         db.stringReference.findMany({
-            where: { userId, ...availableStringReference },
+            where: { userId, ...availableStringReference(smallestCut(lengths)) },
             orderBy: { brand: 'asc' },
-            select: { id: true, brand: true, model: true, gauge: true, price: true, purchases: { select: { capacity: true, remaining: true, purchaseCents: true } } },
+            select: { id: true, brand: true, model: true, sport: true, gauge: true, price: true, purchases: { select: { remainingCm: true } } },
         }),
         db.stringingRequest.count({ where: { stringerId: userId, status: 'pending' } }),
         db.linkRequest.count({ where: { stringerId: userId, initiatedBy: 'player' } }),
@@ -52,6 +56,7 @@ export async function GET() {
         ok: true,
         data: {
             user: { username: user.username, email: user.email, laborPrice: user.laborPrice, reference: formatUserReference(user) },
+            lengths,
             brands,
             pendingRequests: pendingStringing + pendingLinks,
             jobs: jobs.map((job) => ({
@@ -59,7 +64,7 @@ export async function GET() {
                 customerId: job.customer.id,
                 customerName: [job.customer.firstName, job.customer.lastName].filter(Boolean).join(' '),
                 phone: job.customer.phone,
-                sport: job.customer.sport,
+                sport: job.sport,
                 racket: [job.racketBrand, job.racketModel].filter(Boolean).join(' '),
                 racketBrand: job.racketBrand,
                 racketModel: job.racketModel,
@@ -86,6 +91,7 @@ export async function GET() {
                 isPaid: job.isPaid,
                 isReturned: job.isReturned,
                 createdAt: job.createdAt.toISOString(),
+                readyMessage: racketReadyMessage({ ...job, dueCents: paymentForJob(job).dueCents, customerFirstName: job.customer.firstName, atelierName: user.username }),
             })),
             customers: customers.map((customer) => {
                 const last = lastJob.get(customer.id)
@@ -113,7 +119,8 @@ export async function GET() {
                 id: string.id,
                 name: [string.brand, string.model, string.gauge].filter(Boolean).join(' '),
                 price: string.price,
-                remaining: summarizeReels(string.purchases).remaining,
+                remaining: string.purchases.length ? posesLeft(string.purchases, poseLength(lengths, string.sport)) : null,
+                longestCm: string.purchases.length ? Math.max(...string.purchases.map(({ remainingCm }) => remainingCm)) : null,
             })),
         },
     })

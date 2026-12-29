@@ -51,6 +51,12 @@ jobs:
 
             git pull --ff-only
 
+            # Le nouveau conteneur migre la base au démarrage : on la sauvegarde avant.
+            # Sans conteneur en marche, il n'y a rien à interroger et le déploiement doit pouvoir réparer.
+            if [ -n "$(docker compose -f docker-compose.prod.yml ps -q --status running app)" ]; then
+              sh scripts/backup-db.sh </dev/null
+            fi
+
             docker compose -f docker-compose.prod.yml up -d --build
 
             docker image prune -f

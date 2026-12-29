@@ -6,9 +6,11 @@ import { createJob, getCustomers, updateJob } from '@/app/actions'
 import { Button } from '@/components/button'
 import { Input } from '@/components/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/card'
-import { Search, X, Crosshair, Plus, PackageCheck, UserRound, Pencil, Save } from 'lucide-react'
+import { ChevronDown, Search, X, Crosshair, Plus, PackageCheck, UserRound, Pencil, Save } from 'lucide-react'
 import { balanceLabel, parseCents, toCents } from '@/lib/customer-balance'
 import { calculateJobPrice, customerDisplayName, formatEuros } from '@/lib/domain'
+import { cutsFor, formatMetres, type LengthsBySport } from '@/lib/string-lengths'
+import { cn, onFormSubmit } from '@/lib/utils'
 
 
 type StringReference = {
@@ -17,6 +19,7 @@ type StringReference = {
     model: string
     gauge: string | null
     price: number
+    purchases: { remainingCm: number }[]
 }
 
 type CustomerSuggestion = {
@@ -49,11 +52,13 @@ export type EditableJob = {
 
 export function NewJobForm({
     stringReferences = [],
+    lengths,
     laborPrice,
     editingJob,
     brands,
 }: {
     stringReferences?: StringReference[]
+    lengths: LengthsBySport
     laborPrice: number
     editingJob?: EditableJob
     brands: string[]
@@ -66,6 +71,8 @@ export function NewJobForm({
     const [suggestions, setSuggestions] = useState<CustomerSuggestion[]>([])
     const [showSuggestions, setShowSuggestions] = useState(false)
     const [error, setError] = useState('')
+    // Replié sur mobile pour laisser voir les raquettes en cours ; toujours ouvert sur ordinateur.
+    const [open, setOpen] = useState(Boolean(editingJob))
     const [submitting, setSubmitting] = useState(false)
 
     // Form states
@@ -86,7 +93,6 @@ export function NewJobForm({
     const [applyCredit, setApplyCredit] = useState(false)
     const [received, setReceived] = useState('')
 
-    const formRef = useRef<HTMLFormElement>(null)
     const cardRef = useRef<HTMLDivElement>(null)
     const wrapperRef = useRef<HTMLDivElement>(null)
     const tensionInputRef = useRef<HTMLInputElement>(null)
@@ -94,6 +100,7 @@ export function NewJobForm({
     const selectedString = stringReferences.find((reference) => reference.id.toString() === selectedStringId)
     const crossSource = crossChoice === 'player' ? 'player' : 'shop'
     const crossString = stringReferences.find((reference) => reference.id.toString() === crossChoice)
+    const cuts = cutsFor(lengths, sport, hybrid)
     const standardPrice = calculateJobPrice({
         laborPrice,
         stringPrice: selectedString?.price ?? null,
@@ -163,8 +170,8 @@ export function NewJobForm({
         setSelectedStringId(stringId)
     }
 
-    const resetForm = () => {
-        formRef.current?.reset()
+    const resetForm = (form: HTMLFormElement | null) => {
+        form?.reset()
         setFirstName('')
         setLastName('')
         setCustomerId('')
@@ -184,12 +191,15 @@ export function NewJobForm({
         setError('')
     }
 
-    const handleCancel = () => {
+    const handleCancel = (form: HTMLFormElement | null) => {
         if (editingJob) router.replace('/dashboard', { scroll: false })
-        else resetForm()
+        else {
+            resetForm(form)
+            setOpen(false)
+        }
     }
 
-    const handleSubmit = async (formData: FormData) => {
+    const handleSubmit = async (formData: FormData, form: HTMLFormElement) => {
         setError('')
         setSubmitting(true)
 
@@ -202,7 +212,10 @@ export function NewJobForm({
                 return
             }
             if (editingJob) router.replace('/dashboard', { scroll: false })
-            else resetForm()
+            else {
+                resetForm(form)
+                setOpen(false)
+            }
         } catch {
             setError('Impossible d’enregistrer ce cordage. Réessayez.')
         } finally {
@@ -212,7 +225,7 @@ export function NewJobForm({
 
     return (
         <Card ref={cardRef} className="sport-panel mb-8 scroll-mt-24">
-            <CardHeader className="border-b border-line bg-ink px-5 py-4 text-white dark:bg-surface-strong">
+            <CardHeader className="relative border-b border-line bg-ink px-5 py-4 text-white dark:bg-surface-strong">
                 <CardTitle as="h2" className="flex items-center justify-between gap-3 font-display text-2xl font-bold uppercase tracking-tight">
                     {editingJob ? (
                         <span className="flex items-center gap-2"><Pencil className="h-5 w-5 text-acid-soft" /> Modifier la pose</span>
@@ -220,10 +233,15 @@ export function NewJobForm({
                         <span className="flex items-center gap-2"><Crosshair className="h-5 w-5 text-acid-soft" /> Nouvelle pose</span>
                     )}
                     <span className="hidden text-xs font-semibold tracking-[.16em] text-stone-400 sm:inline">{editingJob ? customerDisplayName(editingJob) : 'Entrée atelier'}</span>
+                    {!editingJob && <ChevronDown aria-hidden="true" className={cn('h-6 w-6 transition-transform md:hidden', open && 'rotate-180')} />}
                 </CardTitle>
+                {!editingJob && (
+                    <button type="button" aria-expanded={open} aria-controls="new-job-form" aria-label={open ? 'Replier le formulaire' : 'Ajouter une nouvelle pose'} onClick={() => setOpen(!open)}
+                        className="absolute inset-0 m-0! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-acid md:hidden" />
+                )}
             </CardHeader>
-            <CardContent className="p-5 sm:p-6">
-                <form ref={formRef} action={handleSubmit} className="grid grid-cols-1 items-end gap-4 md:grid-cols-12">
+            <CardContent id="new-job-form" className={cn('p-5 sm:p-6', !open && 'max-md:hidden')}>
+                <form onSubmit={onFormSubmit(handleSubmit)} className="grid grid-cols-1 items-end gap-4 md:grid-cols-12">
 
                     <fieldset className="md:col-span-12">
                         <legend className="mb-2 block text-xs font-bold uppercase tracking-wide text-muted">Provenance du cordage</legend>
@@ -377,9 +395,7 @@ export function NewJobForm({
                                 >
                                     <option value="">Sélectionner...</option>
                                     {stringReferences.map((str) => (
-                                        <option key={str.id} value={str.id}>
-                                            {str.brand} {str.model} {str.gauge}
-                                        </option>
+                                        <StringOption key={str.id} reference={str} cutCm={cuts.mainsCm} current={str.id === editingJob?.stringId} />
                                     ))}
                                 </select>
                             </>
@@ -525,7 +541,7 @@ export function NewJobForm({
                                     >
                                         <option value="">Sélectionner...</option>
                                         {stringReferences.filter((str) => stringSource !== 'shop' || str.id.toString() !== selectedStringId).map((str) => (
-                                            <option key={str.id} value={str.id}>{str.brand} {str.model} {str.gauge}</option>
+                                            <StringOption key={str.id} reference={str} cutCm={cuts.crossesCm} current={str.id === editingJob?.cross?.stringId} />
                                         ))}
                                         <option value="player">Bobine du joueur</option>
                                     </select>
@@ -539,6 +555,15 @@ export function NewJobForm({
                             </div>
                         )}
                     </div>
+
+                    {sport && (stringSource === 'shop' || (hybrid && crossSource === 'shop')) && (
+                        <p className="text-xs text-muted md:col-span-12">
+                            Retiré du stock une fois la raquette faite : {[
+                                stringSource === 'shop' ? `${formatMetres(cuts.mainsCm)}${hybrid ? ' en montants' : ''}` : null,
+                                hybrid && crossSource === 'shop' ? `${formatMetres(cuts.crossesCm)} en travers` : null,
+                            ].filter(Boolean).join(' et ')}.
+                        </p>
+                    )}
 
                     {!editingJob && (
                         <div className="space-y-2 border-t border-line pt-3 md:col-span-12">
@@ -570,12 +595,12 @@ export function NewJobForm({
                     {/* Submit */}
                     <div className="md:col-span-12 mt-2 flex flex-col-reverse gap-3 sm:flex-row">
                         {(isDirty || editingJob) && (
-                            <Button type="button" variant="outline" size="lg" onClick={handleCancel} disabled={submitting} className="gap-2 sm:w-48">
+                            <Button type="button" variant="outline" size="lg" onClick={(event) => handleCancel(event.currentTarget.form)} disabled={submitting} className="gap-2 sm:w-48">
                                 <X className="h-4 w-4" />
                                 Annuler
                             </Button>
                         )}
-                        <Button type="submit" disabled={submitting} size="lg" className="flex-1 gap-2">
+                        <Button type="submit" disabled={submitting} size="lg" className="gap-2 sm:flex-1">
                             {editingJob ? <Save className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
                             {submitting
                                 ? 'Enregistrement…'
@@ -586,5 +611,18 @@ export function NewJobForm({
                 </form>
             </CardContent>
         </Card>
+    )
+}
+
+// Une bobine trop courte pour la coupe reste visible mais n'est pas proposée.
+function StringOption({ reference, cutCm, current }: { reference: StringReference; cutCm: number; current: boolean }) {
+    const { id, brand, model, gauge, purchases } = reference
+    const tracked = purchases.length > 0
+    const longest = Math.max(0, ...purchases.map(({ remainingCm }) => remainingCm))
+    const tooShort = tracked && longest < cutCm && !current
+    return (
+        <option value={id} disabled={tooShort}>
+            {[brand, model, gauge].filter(Boolean).join(' ')}{tracked ? ` · ${formatMetres(longest)}${tooShort ? ', trop court' : ''}` : ''}
+        </option>
     )
 }

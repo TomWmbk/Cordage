@@ -74,20 +74,6 @@ export const pageStyles = {
     grid: "grid grid-cols-1 md:grid-cols-2 gap-6 mb-12"
 }
 
-// KPI Card Styles
-export const kpiStyles = {
-    card: "sport-panel",
-    header: "flex flex-row items-center justify-between space-y-0 pb-2",
-    title: "eyebrow text-muted",
-    value: "metric-number font-display text-5xl font-bold leading-none text-ink dark:text-white",
-    subtext: "mt-2 text-xs text-muted",
-    icon: {
-        emerald: "h-4 w-4 text-emerald-600 dark:text-emerald-400",
-        blue: "h-4 w-4 text-blue-600 dark:text-blue-400",
-        orange: "h-4 w-4 text-orange-600 dark:text-orange-400"
-    }
-}
-
 export function roleTabStyle(active: boolean) {
     return active
         ? 'bg-ink px-4 py-2.5 text-center text-white dark:bg-foreground dark:text-background'

@@ -57,6 +57,16 @@ fun PlanScreen(vm: AppViewModel, onOpenJob: (Job) -> Unit, onOpenRequests: () ->
     val p = LocalPalette.current
     val o = vm.overview
     val jobs = o?.jobs.orEmpty()
+    val returnedUnpaid = jobs.filter { it.isReturned && !it.isPaid }
+    val debt = returnedUnpaid.sumOf { it.dueCents }
+    var filter by remember { mutableStateOf<String?>(null) }
+    fun choose(key: String) { filter = if (filter == key) null else key }
+    val visible = when (filter) {
+        "todo" -> jobs.filter { !it.isDone }
+        "ready" -> jobs.filter { it.isDone && !it.isReturned }
+        "unpaid" -> returnedUnpaid
+        else -> jobs
+    }
     val date = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRENCH)).replaceFirstChar { it.uppercase() }
 
     PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
@@ -70,9 +80,9 @@ fun PlanScreen(vm: AppViewModel, onOpenJob: (Job) -> Unit, onOpenRequests: () ->
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 4.dp)) {
-                    Tile("${jobs.count { !it.isDone }}", "À corder")
-                    Tile("${jobs.count { it.isDone && !it.isReturned }}", "À rendre")
-                    Tile(euroCents(jobs.sumOf { it.dueCents }), "À encaisser", color = p.paye)
+                    Tile("${jobs.count { !it.isDone }}", "À corder", selected = filter == "todo") { choose("todo") }
+                    Tile("${jobs.count { it.isDone && !it.isReturned }}", "À rendre", selected = filter == "ready") { choose("ready") }
+                    Tile(euroCents(-debt), "Solde · ${returnedUnpaid.size} rendue${if (returnedUnpaid.size > 1) "s" else ""}", color = if (debt > 0) p.paye else null, selected = filter == "unpaid") { choose("unpaid") }
                 }
             }
             if (o == null) {
@@ -84,11 +94,14 @@ fun PlanScreen(vm: AppViewModel, onOpenJob: (Job) -> Unit, onOpenRequests: () ->
                     }
                 }
             }
-            items(jobs, key = { it.id }) { job ->
+            if (jobs.isNotEmpty() && visible.isEmpty()) {
+                item { Text("Aucune raquette dans cet état. Touchez à nouveau la case pour tout revoir.", style = Type.body, color = p.muted, modifier = Modifier.padding(vertical = 12.dp)) }
+            }
+            items(visible, key = { it.id }) { job ->
                 JobCard(job, closing = job.id in vm.closing, onToggle = { vm.toggle(job, it.field) }, onOpen = { onOpenJob(job) }, modifier = Modifier.animateItem())
             }
             item {
-                Text("Les trois pastilles allumées clôturent la pose. Tire vers le bas pour actualiser.", style = Type.small, color = p.muted, modifier = Modifier.padding(top = 4.dp))
+                Text("Les trois pastilles allumées clôturent la pose. Tirez vers le bas pour actualiser.", style = Type.small, color = p.muted, modifier = Modifier.padding(top = 4.dp))
             }
         }
     }
@@ -154,7 +167,11 @@ fun JobDetail(
                     DetailLine("Travers", crosses)
                 } else DetailLine("Cordage", job.stringName ?: "Cordage atelier")
                 DetailLine("Prix", euro(job.price) + if (job.discount > 0) " (remise ${euro(job.discount)})" else "")
-                DetailLine("Reçu", euroCents(job.receivedCents) + if (job.dueCents > 0) " · reste ${euroCents(job.dueCents)}" else "")
+                DetailLine("Reçu", euroCents(job.receivedCents) + when {
+                    job.dueCents == 0 -> ""
+                    job.isReturned -> " · solde ${euroCents(-job.dueCents)}"
+                    else -> " · reste ${euroCents(job.dueCents)}"
+                })
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -186,8 +203,8 @@ fun JobDetail(
             SecondaryButton("Fiche client", Modifier.weight(1f), onClick = onCustomer)
             if (onWhatsApp != null) {
                 val first = job.customerName.substringBefore(' ')
-                val text = if (job.isDone) "Bonjour $first, ta raquette est prête (${job.tension} kg). " + (if (job.dueCents > 0) "Reste à régler : ${euroCents(job.dueCents)}." else "Elle est déjà réglée.")
-                else "Bonjour $first, "
+                // Texte écrit par le serveur : le même que l'e-mail et le site.
+                val text = job.readyMessage?.takeIf { job.isDone } ?: "Bonjour $first, "
                 SecondaryButton(if (job.isDone) "Prévenir" else "WhatsApp", Modifier.weight(1f)) { onWhatsApp(text) }
             }
         }
@@ -196,7 +213,7 @@ fun JobDetail(
     }
 
     if (confirmDelete) {
-        Confirm("Supprimer la pose de ${job.customerName} ?", "La pose disparaît du plan et de l'historique.", "Supprimer",
+        Confirm("Supprimer la pose de ${job.customerName} ?", "La pose disparaît du plan, de l'historique et du solde. Si elle était faite, son cordage revient en stock.", "Supprimer",
             onConfirm = { confirmDelete = false; onDelete() }, onDismiss = { confirmDelete = false })
     }
 }

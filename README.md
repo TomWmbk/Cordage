@@ -7,11 +7,13 @@ Application responsive de gestion d’activité pour cordeurs de raquettes.
 - comptes privés pour cordeurs ;
 - suivi des poses, paiements et retours ;
 - carnet clients : coordonnées, historique, tension habituelle et reste dû ;
-- catalogue de cordages en stock ;
-- historique, filtres, statistiques et export CSV ;
+- stock de bobines au mètre : chaque raquette faite retire la longueur réglée pour son sport (Paramètres → Longueurs de cordage), montants et travers séparés pour un hybride ;
+- même encadré d’activité sur le dashboard, les stats et l’app Android : période, sport, état des raquettes, bénéfice et solde à encaisser ;
+- export CSV ;
+- espace client : suivi des raquettes et demandes de cordage ;
 - interface claire/sombre adaptée au mobile.
 
-L’espace joueur est désactivé pour cette version. Il n’est ni proposé à l’inscription, ni accessible publiquement.
+Une raquette rendue sans être payée est décomptée tout de suite du solde du client. Avant la remise, son prix est « à venir » et ne compte pas dans le solde.
 
 ## Installation locale
 
@@ -51,7 +53,7 @@ Sans ces variables, rien n'est envoyé : en développement, l'e-mail s'affiche d
 
 ### Sauvegardes
 
-Sur le VPS, planifiez une sauvegarde quotidienne de la base :
+Chaque déploiement sauvegarde la base avant d’appliquer les migrations, et s’arrête si la sauvegarde échoue. En plus, planifiez sur le VPS une sauvegarde quotidienne :
 
 ```bash
 crontab -e

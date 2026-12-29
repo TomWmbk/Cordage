@@ -282,6 +282,7 @@ export function parseJobInput(formData: FormData): ValidationResult<RacketInput 
 export function parseStringingRequestInput(formData: FormData): ValidationResult<RacketInput & {
     stringerId: number
     message: string | null
+    cross: CrossString | null
 }> {
     const stringerId = finiteNumber(formData.get('stringerId'))
     const messageValue = formData.get('message')
@@ -292,7 +293,10 @@ export function parseStringingRequestInput(formData: FormData): ValidationResult
     if (!racket.ok) return racket
     if (message && message.length > 500) return { ok: false, error: 'Le message ne doit pas dépasser 500 caractères' }
 
-    return { ok: true, data: { ...racket.data, stringerId, message } }
+    const cross = parseCrossString(formData, racket.data)
+    if (!cross.ok) return cross
+
+    return { ok: true, data: { ...racket.data, stringerId, message, cross: cross.data } }
 }
 
 export function calculateJobPrice({
@@ -322,36 +326,6 @@ export function jobStringLabel(job: { stringName: string | null; stringSource: s
     return `${mains} / ${crosses}`
 }
 
-export function revenueForJob(job: { price: number; cost?: number; isPaid: boolean }): number {
-    return job.isPaid ? job.price : 0
-}
-
-type JobStatusWhere = {
-    OR?: Array<{ isDone?: boolean; isPaid?: boolean; isReturned?: boolean }>
-    isDone?: boolean
-    isPaid?: boolean
-    isReturned?: boolean
-}
-
-export function getJobStatusWhere(status: unknown): JobStatusWhere {
-    if (status === 'active') {
-        return {
-            OR: [
-                { isDone: false },
-                { isPaid: false },
-                { isReturned: false },
-            ],
-        }
-    }
-    if (status === 'done') return { isDone: true }
-    if (status === 'paid') return { isPaid: true }
-    if (status === 'returned') return { isReturned: true }
-    if (status === 'returned-unpaid') {
-        return { isDone: true, isReturned: true, isPaid: false }
-    }
-    return {}
-}
-
 export function parsePricingSettingsInput(formData: FormData): ValidationResult<{ laborPrice: number }> {
     const laborPrice = finiteNumber(formData.get('laborPrice'))
     if (laborPrice === null || laborPrice < 0 || laborPrice > 10_000) {
@@ -365,8 +339,7 @@ export function parseStringReferenceInput(formData: FormData): ValidationResult<
     model: string
     gauge: string | null
     price: number
-    reelCost: number | null
-    jobsPerReel: number | null
+    sport: Sport | null
     type: string | null
     isInStock: boolean
 }> {
@@ -375,9 +348,7 @@ export function parseStringReferenceInput(formData: FormData): ValidationResult<
     const gaugeValue = formData.get('gauge')
     const gauge = typeof gaugeValue === 'string' && gaugeValue.trim() ? gaugeValue.trim().slice(0, 20) : null
     const price = finiteNumber(formData.get('price'))
-    const reelCost = finiteNumber(formData.get('reelCost'))
-    const jobsPerReel = finiteNumber(formData.get('jobsPerReel'))
-    if ((formData.get('reelCost') && reelCost === null) || (formData.get('jobsPerReel') && jobsPerReel === null) || (reelCost !== null && (reelCost < 0 || reelCost > 100000)) || (jobsPerReel !== null && (!Number.isInteger(jobsPerReel) || jobsPerReel < 1 || jobsPerReel > 1000)) || ((reelCost === null) !== (jobsPerReel === null))) return { ok: false, error: 'Renseignez le coût de la bobine et son nombre de poses (1 à 1000)' }
+    const sport = formData.get('sport') || null
     const typeValue = formData.get('type')
     const type = typeof typeValue === 'string' && typeValue ? typeValue : null
 
@@ -387,6 +358,7 @@ export function parseStringReferenceInput(formData: FormData): ValidationResult<
     if (type !== null && !STRING_TYPES.includes(type as (typeof STRING_TYPES)[number])) {
         return { ok: false, error: 'Type invalide' }
     }
+    if (sport !== null && !SPORTS.includes(sport as Sport)) return { ok: false, error: 'Sport invalide' }
 
     return {
         ok: true,
@@ -395,8 +367,7 @@ export function parseStringReferenceInput(formData: FormData): ValidationResult<
             model,
             gauge,
             price,
-            reelCost,
-            jobsPerReel,
+            sport: sport as Sport | null,
             type,
             isInStock: formData.get('isInStock') === 'on',
         },

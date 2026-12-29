@@ -4,7 +4,9 @@ import bcrypt from 'bcryptjs'
 import { getCurrentUser, requireRole } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { ActionError, runAction } from '@/lib/action-result'
-import { parsePasswordChangeInput, parsePricingSettingsInput, parseProfileSettingsInput } from '@/lib/domain'
+import { renewSessionCookie } from '@/lib/session-token'
+import { SPORTS, parsePasswordChangeInput, parsePricingSettingsInput, parseProfileSettingsInput } from '@/lib/domain'
+import { parseLengthsInput } from '@/lib/string-lengths'
 import { revalidatePath } from 'next/cache'
 
 export async function addRacketBrand(formData: FormData) {
@@ -35,6 +37,25 @@ export async function updatePricingSettings(formData: FormData) {
 
         revalidatePath('/settings')
         revalidatePath('/dashboard')
+    })
+}
+
+export async function updateStringingLengths(formData: FormData) {
+    const { id: userId } = await requireRole('stringer')
+
+    return runAction(async () => {
+        const parsed = parseLengthsInput(formData)
+        if (!parsed.ok) throw new ActionError(parsed.error)
+
+        await db.$transaction(SPORTS.map((sport) => db.stringingLength.upsert({
+            where: { userId_sport: { userId, sport } },
+            create: { userId, sport, ...parsed.data[sport] },
+            update: parsed.data[sport],
+        })))
+
+        revalidatePath('/settings')
+        revalidatePath('/dashboard')
+        revalidatePath('/stock')
     })
 }
 
@@ -85,10 +106,11 @@ export async function changePassword(formData: FormData) {
         if (!parsed.ok) throw new ActionError(parsed.error)
 
         await verifyPassword(userId, parsed.data.currentPassword)
-        await db.user.update({
+        const user = await db.user.update({
             where: { id: userId },
-            data: { password: await bcrypt.hash(parsed.data.newPassword, 12) },
+            data: { password: await bcrypt.hash(parsed.data.newPassword, 12), sessionVersion: { increment: 1 } },
         })
+        await renewSessionCookie(user)
     })
 }
 
@@ -110,6 +132,8 @@ export async function deleteAccount(formData: FormData) {
             db.linkRequest.deleteMany({ where: { stringerId: userId } }),
             db.racketJob.deleteMany({ where: { userId } }),
             db.customer.deleteMany({ where: { userId } }),
+            // Les bobines bloquent la suppression de leur référence.
+            db.reelPurchase.deleteMany({ where: { stringReference: { userId } } }),
             db.stringReference.deleteMany({ where: { userId } }),
             db.racketBrand.deleteMany({ where: { userId } }),
             db.user.delete({ where: { id: userId } }),

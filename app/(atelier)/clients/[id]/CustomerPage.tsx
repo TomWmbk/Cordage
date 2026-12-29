@@ -90,7 +90,6 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                                     firstName: customer.firstName,
                                     lastName: customer.lastName,
                                     phone: customer.phone,
-                                    sport: customer.sport,
                                 },
                             }} />
                         ))}

@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { requireRole } from '@/lib/auth'
-import { calculateJobPrice, customerDisplayName, formatUserReference } from '@/lib/domain'
+import { customerDisplayName, formatUserReference } from '@/lib/domain'
+import { describeRequest, requestReferenceIds } from '@/lib/stringing-requests'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,16 +25,15 @@ export async function GET() {
         }),
     ])
     const references = await db.stringReference.findMany({
-        where: { userId: stringer.id, id: { in: stringing.flatMap((request) => request.stringReferenceId ?? []) } },
-        select: { id: true, brand: true, model: true, gauge: true, price: true },
+        where: { userId: stringer.id, id: { in: requestReferenceIds(stringing) } },
+        select: { id: true, brand: true, model: true, gauge: true, price: true, isInStock: true },
     })
-    const referenceById = new Map(references.map((reference) => [reference.id, reference]))
 
     return NextResponse.json({
         ok: true,
         data: {
             stringing: stringing.map((request) => {
-                const reference = request.stringReferenceId ? referenceById.get(request.stringReferenceId) : undefined
+                const { label, estimate } = describeRequest(request, references, stringer.laborPrice)
                 return {
                     id: request.id,
                     customerId: request.customer.id,
@@ -41,10 +41,8 @@ export async function GET() {
                     sport: request.sport,
                     racket: [request.racketBrand, request.racketModel].filter(Boolean).join(' '),
                     tension: request.tension,
-                    stringName: request.stringSource === 'player'
-                        ? `Cordage du client${request.playerStringName ? ` · ${request.playerStringName}` : ''}`
-                        : reference ? [reference.brand, reference.model, reference.gauge].filter(Boolean).join(' ') : 'Cordage atelier supprimé',
-                    estimate: calculateJobPrice({ laborPrice: stringer.laborPrice, stringPrice: reference?.price ?? null, stringSource: request.stringSource === 'player' ? 'player' : 'shop', discount: 0 }),
+                    stringName: label,
+                    estimate,
                     message: request.message,
                     createdAt: request.createdAt.toISOString(),
                 }

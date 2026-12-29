@@ -119,6 +119,7 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onSubmi
         applyCredit = false
     }
 
+    val cuts = overview.lengths[sport]
     val mainsOption = strings.firstOrNull { it.id == mainsString }
     val crossOption = strings.firstOrNull { it.id == crossString }
     val stringsPrice = if (hybrid) ((mainsOption?.price ?: 0.0) + (crossOption?.price ?: 0.0)) / 2 else mainsOption?.price ?: 0.0
@@ -180,7 +181,7 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onSubmi
         }
 
         Gap(); Label(if (hybrid) "Cordage des montants" else "Cordage")
-        StringPicker(strings, mainsString, exclude = null) { mainsString = it }
+        StringPicker(strings, mainsString, exclude = null, cutCm = if (hybrid) cuts?.mainsCm else cuts?.fullCm) { mainsString = it }
         if (mainsString == PLAYER) {
             Spacer(Modifier.height(6.dp))
             Field("Nom du cordage (facultatif)", mainsPlayerName, { mainsPlayerName = it })
@@ -192,7 +193,7 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onSubmi
         }
         if (hybrid) {
             Label("Cordage des travers")
-            StringPicker(strings, crossString, exclude = mainsString.takeIf { it != PLAYER }) { crossString = it }
+            StringPicker(strings, crossString, exclude = mainsString.takeIf { it != PLAYER }, cutCm = cuts?.crossesCm) { crossString = it }
             if (crossString == PLAYER) {
                 Spacer(Modifier.height(6.dp))
                 Field("Nom du cordage travers (facultatif)", crossPlayerName, { crossPlayerName = it })
@@ -241,9 +242,9 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onSubmi
             val parts = name.trim().split(Regex("\\s+"))
             val first = if (newClient) parts.firstOrNull().orEmpty() else customer?.firstName.orEmpty()
             error = when {
-                first.isBlank() -> if (newClient) "Indique le prénom du client." else "Choisis un client dans la liste."
-                brand.isBlank() -> "Indique la marque de la raquette."
-                hybrid && crossString == null -> "Choisis le cordage des travers."
+                first.isBlank() -> if (newClient) "Indiquez le prénom du client." else "Choisissez un client dans la liste."
+                brand.isBlank() -> "Indiquez la marque de la raquette."
+                hybrid && crossString == null -> "Choisissez le cordage des travers."
                 else -> null
             }
             if (error != null) return@PrimaryButton
@@ -275,7 +276,7 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onSubmi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun StringPicker(strings: List<StringOption>, selected: Int?, exclude: Int?, onSelect: (Int) -> Unit) {
+private fun StringPicker(strings: List<StringOption>, selected: Int?, exclude: Int?, cutCm: Int?, onSelect: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val current = strings.firstOrNull { it.id == selected }
     val text = when {
@@ -288,8 +289,9 @@ private fun StringPicker(strings: List<StringOption>, selected: Int?, exclude: I
             colors = fieldColors(), trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) })
         ExposedDropdownMenu(open, { open = false }) {
             strings.filter { it.id != exclude }.forEach { s ->
-                val left = s.remaining?.let { " · $it poses" } ?: ""
-                DropdownMenuItem(text = { Text("${s.name}$left · ${euro(s.price)}") }, onClick = { onSelect(s.id); open = false })
+                val tooShort = s.longestCm != null && cutCm != null && s.longestCm < cutCm
+                val left = s.longestCm?.let { " · ${metres(it)}${if (tooShort) ", trop court" else ""}" } ?: ""
+                DropdownMenuItem(text = { Text("${s.name}$left · ${euro(s.price)}") }, enabled = !tooShort || s.id == selected, onClick = { onSelect(s.id); open = false })
             }
             DropdownMenuItem(text = { Text("Bobine du joueur") }, onClick = { onSelect(PLAYER); open = false })
         }

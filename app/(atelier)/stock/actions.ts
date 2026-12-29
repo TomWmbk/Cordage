@@ -4,9 +4,11 @@ import { db as prisma } from '@/lib/db'
 import { requireRole } from '@/lib/auth'
 import { revalidatePath } from 'next/cache'
 import { parseStringReferenceInput } from '@/lib/domain'
-import { parseReelPurchase, reelSelect } from '@/lib/reel-stock'
+import { parseReelInput, reelSelect } from '@/lib/reel-stock'
 import { resetStockAlert } from '@/lib/reel-inventory'
 import { ActionError, runAction } from '@/lib/action-result'
+
+const REEL_ERROR = 'Vérifiez le prix d’achat et les longueurs de la bobine, en mètres (la longueur restante ne peut pas dépasser la longueur totale).'
 
 export async function getStringReferences() {
     const { id: userId } = await requireRole('stringer')
@@ -18,6 +20,7 @@ export async function getStringReferences() {
             id: true,
             brand: true,
             model: true,
+            sport: true,
             gauge: true,
             price: true,
             reelCost: true,
@@ -37,9 +40,9 @@ export async function createStringReference(formData: FormData) {
         const parsed = parseStringReferenceInput(formData)
         if (!parsed.ok) throw new ActionError(parsed.error)
 
-        const purchase = parsed.data.reelCost !== null && parsed.data.jobsPerReel !== null
-            ? { purchaseCents: Math.round(parsed.data.reelCost * 100), capacity: parsed.data.jobsPerReel, remaining: parsed.data.jobsPerReel }
-            : null
+        const withReel = Boolean(formData.get('purchasePrice') || formData.get('length'))
+        const purchase = withReel ? parseReelInput(formData) : null
+        if (withReel && !purchase) throw new ActionError(REEL_ERROR)
 
         await prisma.stringReference.create({
             data: {
@@ -98,21 +101,40 @@ export async function addReelPurchase(referenceId: number, formData: FormData) {
     return runAction(async () => {
         if (!Number.isSafeInteger(referenceId) || referenceId <= 0) throw new ActionError('Référence invalide')
 
-        await prisma.$transaction(async (transaction) => {
-            const reference = await transaction.stringReference.findFirst({
-                where: { id: referenceId, userId },
-                select: { _count: { select: { purchases: true } } },
-            })
-            if (!reference) throw new ActionError('Référence introuvable')
+        const purchase = parseReelInput(formData)
+        if (!purchase) throw new ActionError(REEL_ERROR)
 
-            const purchase = parseReelPurchase(formData, reference._count.purchases === 0)
-            if (!purchase) throw new ActionError('Vérifiez le prix d’achat, la capacité de la bobine et les poses restantes.')
+        await prisma.$transaction(async (transaction) => {
+            const reference = await transaction.stringReference.findFirst({ where: { id: referenceId, userId }, select: { id: true } })
+            if (!reference) throw new ActionError('Référence introuvable')
 
             await transaction.reelPurchase.create({ data: { stringReferenceId: referenceId, ...purchase } })
             await transaction.stringReference.update({
                 where: { id: referenceId },
                 data: { isInStock: true },
             })
+            await resetStockAlert(transaction, referenceId)
+        })
+
+        revalidateStock()
+    })
+}
+
+// Corrige une bobine mal saisie ou remesurée. Le coût des poses déjà faites ne change pas.
+export async function updateReelPurchase(referenceId: number, reelId: number, formData: FormData) {
+    const { id: userId } = await requireRole('stringer')
+
+    return runAction(async () => {
+        if (![referenceId, reelId].every((id) => Number.isSafeInteger(id) && id > 0)) throw new ActionError('Bobine invalide')
+        const reel = parseReelInput(formData)
+        if (!reel) throw new ActionError(REEL_ERROR)
+
+        await prisma.$transaction(async (transaction) => {
+            const { count } = await transaction.reelPurchase.updateMany({
+                where: { id: reelId, stringReferenceId: referenceId, stringReference: { userId } },
+                data: reel,
+            })
+            if (count === 0) throw new ActionError('Bobine introuvable')
             await resetStockAlert(transaction, referenceId)
         })
 
@@ -134,8 +156,9 @@ export async function cancelReelPurchase(referenceId: number, reelId: number) {
                     id: reelId,
                     stringReferenceId: referenceId,
                     stringReference: { userId },
-                    remaining: { equals: transaction.reelPurchase.fields.capacity },
+                    remainingCm: { equals: transaction.reelPurchase.fields.lengthCm },
                     jobs: { none: {} },
+                    crossJobs: { none: {} },
                 },
             })
             if (count === 0) throw new ActionError('Cette bobine a déjà servi ou n’existe plus. Actualisez le stock.')

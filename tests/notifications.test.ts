@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { sendMail } from '../lib/mailer.ts'
-import { linkRequestEmail, racketReadyEmail, stringingDecisionEmail, stringingRequestEmail } from '../lib/notifications.ts'
+import { linkRequestEmail, racketReadyEmail, racketReadyMessage, stringingDecisionEmail, stringingRequestEmail } from '../lib/notifications.ts'
 import { generateReferenceCode } from '../lib/stringer-reference.ts'
 import { formatUserReference, parseUserReference } from '../lib/domain.ts'
 
@@ -20,16 +20,24 @@ test('a typed reference is read back, ignoring case and spaces, and must end wit
 })
 
 test('the ready e-mail names the racket, the stringing and what is left to pay', () => {
-    const job = { customerFirstName: 'Léa', racketBrand: 'Yonex', racketModel: 'Astrox 88D', stringName: 'Yonex BG65', tension: '11', price: 18, isPaid: false, atelierName: 'tom', canReply: true }
+    const job = { customerFirstName: 'Léa', racketBrand: 'Yonex', racketModel: 'Astrox 88D', stringName: 'Yonex BG65', tension: '11', dueCents: 1800, atelierName: 'tom', canReply: true }
     const { subject, text } = racketReadyEmail(job)
 
     assert.equal(subject, 'Votre raquette est prête')
     assert.match(text, /^Bonjour Léa,/)
     assert.match(text, /Votre raquette Yonex Astrox 88D est prête \(Yonex BG65, 11 kg\)\./)
-    assert.match(text, /Montant à régler : 18,00\s€\./)
-    assert.match(racketReadyEmail({ ...job, isPaid: true }).text, /Elle est déjà réglée\./)
-    assert.match(text, /Répondez à cet e-mail/)
-    assert.doesNotMatch(racketReadyEmail({ ...job, canReply: false }).text, /Répondez/)
+    assert.match(text, /Le règlement de 18,00\s€ pourra se faire à ce moment-là\./)
+    assert.match(racketReadyEmail({ ...job, dueCents: 0 }).text, /Tout est déjà réglé/)
+    assert.match(text, /répondez simplement à cet e-mail/)
+    assert.doesNotMatch(racketReadyEmail({ ...job, canReply: false }).text, /répondez/)
+})
+
+test('the WhatsApp message is polite, uses vous and comes from the stringer', () => {
+    const text = racketReadyMessage({ customerFirstName: 'Léa', racketBrand: 'Non renseignée', racketModel: null, stringName: 'Bobine du joueur', crossStringName: 'Babolat RPM', tension: '24/23', dueCents: 0, atelierName: 'tom' })
+    assert.match(text, /^Bonjour Léa,\n\nJ’espère que vous allez bien\./)
+    assert.match(text, /Votre raquette est prête \(votre cordage \/ Babolat RPM, 24\/23 kg\)\./)
+    assert.match(text, /à bientôt,\ntom$/)
+    assert.doesNotMatch(text, /\b(ta|ton|tes|tu)\b/)
 })
 
 test('without Brevo credentials no e-mail is sent', async () => {

@@ -19,10 +19,10 @@ import fr.cordage.app.data.Requests
 import fr.cordage.app.data.SessionExpired
 import fr.cordage.app.data.Session
 import fr.cordage.app.data.Stats
+import fr.cordage.app.data.StatsFilter
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 data class Message(val text: String, val undo: (() -> Unit)? = null)
 
@@ -40,11 +40,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         internal set
     var stats by mutableStateOf<Stats?>(null)
         internal set
-    var statsYear by mutableStateOf(LocalDate.now().year)
-        private set
-    var statsSport by mutableStateOf<String?>(null)
-        private set
-    var statsString by mutableStateOf<String?>(null)
+    var statsFilter by mutableStateOf(StatsFilter())
         private set
     var requests by mutableStateOf<Requests?>(null)
         internal set
@@ -110,9 +106,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadStock() = run { stock = api.stock() }
 
-    fun loadStats(year: Int = statsYear, sport: String? = statsSport, string: String? = statsString) = run {
-        statsYear = year; statsSport = sport; statsString = string
-        stats = api.stats(year, sport, string)
+    fun loadStats(filter: StatsFilter = statsFilter) = run {
+        statsFilter = filter
+        val result = api.stats(filter)
+        // Une réponse lente ne remplace pas celle du dernier filtre choisi.
+        if (filter == statsFilter) stats = result
     }
 
     fun loadRequests() = run { requests = api.requests() }
@@ -176,6 +174,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun addReel(referenceId: Int, input: ReelInput, onDone: () -> Unit, onError: (String) -> Unit) =
         act("Bobine ajoutée", onDone, onError, reload = { reloadStock() }) { api.addReel(referenceId, input) }
 
+    fun updateReel(referenceId: Int, reelId: Int, input: ReelInput, onDone: () -> Unit, onError: (String) -> Unit) =
+        act("Bobine corrigée", onDone, onError, reload = { reloadStock() }) { api.updateReel(referenceId, reelId, input) }
+
     fun cancelReel(referenceId: Int, reelId: Int) = act("Bobine retirée", reload = { reloadStock() }) { api.cancelReel(referenceId, reelId) }
 
     fun updateProfile(username: String, email: String, onDone: () -> Unit, onError: (String) -> Unit) =
@@ -198,6 +199,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         overview = overview?.let { o -> o.copy(jobs = o.jobs.map { if (it.id == id) change(it) else it }) }
     }
 
+    // Les compteurs, soldes et montants viennent du serveur : relus après le dernier appui en cours.
+    private var pendingToggles = 0
+
     fun toggle(job: Job, field: String) {
         val enabled = when (field) {
             "isDone" -> !job.isDone
@@ -206,19 +210,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         val updated = when (field) {
             "isDone" -> job.copy(isDone = enabled, isReturned = if (enabled) job.isReturned else false)
-            "isPaid" -> job.copy(isPaid = enabled)
+            "isPaid" -> job.copy(isPaid = enabled, dueCents = if (enabled) 0 else job.dueCents)
             else -> job.copy(isReturned = enabled)
         }
         patchLocal(job.id) { updated }
         val finished = updated.isDone && updated.isPaid && updated.isReturned
         run {
+            pendingToggles++
             try {
                 api.setStatus(job.id, field, enabled)
             } catch (e: Exception) {
                 patchLocal(job.id) { job }
                 throw e
+            } finally {
+                pendingToggles--
             }
-            if (finished) {
+            if (!finished) {
+                if (pendingToggles == 0) {
+                    val fresh = api.overview()
+                    if (pendingToggles == 0) overview = fresh
+                }
+            } else {
                 closing = closing + job.id
                 kotlinx.coroutines.delay(900)
                 overview = api.overview()
@@ -241,6 +253,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun createJob(job: NewJob, onDone: () -> Unit, onError: (String) -> Unit) =
         act("Pose ajoutée pour ${job.firstName}", onDone, onError) { api.createJob(job) }
+
+    fun setLengths(metres: Map<String, String>, onDone: () -> Unit, onError: (String) -> Unit) =
+        act("Longueurs enregistrées", onDone, onError) { api.setLengths(metres) }
 
     fun setLaborPrice(price: Double) = act("Prix de la pose : ${euro(price)}") { api.setLaborPrice(price) }
 }

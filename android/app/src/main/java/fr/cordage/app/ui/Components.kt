@@ -81,10 +81,10 @@ fun Job.has(step: Step) = when (step) { Step.Fait -> isDone; Step.Paye -> isPaid
 fun stateOf(job: Job): Pair<String, Color> {
     val p = LocalPalette.current
     return when {
-        job.isDone && job.isReturned && !job.isPaid -> "Rendue, ${euroCents(job.dueCents)} à encaisser" to p.paye
+        job.isDone && job.isReturned && !job.isPaid -> "Rendue, solde ${euroCents(-job.dueCents)}" to p.paye
         job.isDone && job.isPaid && job.isReturned -> "Terminée" to p.fait
-        job.isDone && job.isPaid -> "Prête et payée" to p.rendu
-        job.isDone -> "Prête à rendre" to p.fait
+        job.isDone && job.isPaid -> "Prête, payée" to p.rendu
+        job.isDone -> "Prête, non payée" to p.fait
         job.isPaid -> "Payée d'avance" to p.muted
         else -> "À corder" to p.muted
     }
@@ -180,6 +180,9 @@ fun SectionTitle(text: String, sub: String? = null) {
     Text(text.uppercase(), style = Type.name, color = p.ink)
     if (sub != null) Text(sub, style = Type.small, color = p.muted, modifier = Modifier.padding(bottom = 10.dp))
 }
+
+fun metres(cm: Int): String = "${metresValue(cm)} m"
+fun metresValue(cm: Int): String = java.math.BigDecimal(cm).movePointLeft(2).stripTrailingZeros().toPlainString().replace('.', ',')
 
 fun fmtMoney(cents: Int): String = if (cents % 100 == 0) "${cents / 100}" else "%d,%02d".format(cents / 100, cents % 100)
 
