@@ -19,6 +19,18 @@ export const JOB_STATE_LABELS: Record<JobState, { one: string; many: string }> =
     'closed': { one: 'Terminée', many: 'Rendues et payées' },
 }
 
+// Filtres de l'encadré, dans l'ordre d'affichage. « done » regroupe toutes les raquettes cordées, rendues ou non.
+export const STATE_FILTERS = ['todo', 'done', 'ready-unpaid', 'ready-paid', 'returned-unpaid', 'closed'] as const
+export type StateFilter = (typeof STATE_FILTERS)[number]
+export const STATE_FILTER_LABELS: Record<StateFilter, string> = {
+    'todo': JOB_STATE_LABELS.todo.many,
+    'done': 'Raquettes faites',
+    'ready-unpaid': JOB_STATE_LABELS['ready-unpaid'].many,
+    'ready-paid': JOB_STATE_LABELS['ready-paid'].many,
+    'returned-unpaid': JOB_STATE_LABELS['returned-unpaid'].many,
+    'closed': JOB_STATE_LABELS.closed.many,
+}
+
 export function jobState(job: { isDone: boolean; isPaid: boolean; isReturned: boolean }): JobState {
     if (!job.isDone) return 'todo'
     if (!job.isReturned) return job.isPaid ? 'ready-paid' : 'ready-unpaid'
@@ -31,7 +43,7 @@ export type Period = (typeof ROLLING_PERIODS)[number][0] | 'all' | number
 
 export const STRING_FILTERS = ['shop', 'player', 'hybrid'] as const
 export type StringFilter = (typeof STRING_FILTERS)[number]
-export type JobFilter = { period: Period; sport?: Sport | null; string?: StringFilter | null; state?: JobState | null }
+export type JobFilter = { period: Period; sport?: Sport | null; string?: StringFilter | null; state?: StateFilter | null }
 
 export function parsePeriod(value: string | null): Period {
     const year = Number(value)
@@ -44,7 +56,7 @@ export function parseJobFilter(params: URLSearchParams): JobFilter {
         period: parsePeriod(params.get('period') ?? params.get('year')),
         sport: SPORTS.find((value) => value === params.get('sport')) ?? null,
         string: STRING_FILTERS.find((value) => value === params.get('string')) ?? null,
-        state: JOB_STATES.find((value) => value === params.get('state')) ?? null,
+        state: STATE_FILTERS.find((value) => value === params.get('state')) ?? null,
     }
 }
 
@@ -61,13 +73,16 @@ export function filterJobs<T extends ActivityJob>(jobs: T[], { period, sport, st
     return jobs.filter((job) => (!start || new Date(job.createdAt) >= start)
         && (typeof period !== 'number' || new Date(job.createdAt).getUTCFullYear() === period)
         && (!sport || job.sport === sport)
-        && (!state || jobState(job) === state)
+        && (!state || (state === 'done' ? job.isDone : jobState(job) === state))
         && (!string || (string === 'hybrid' ? Boolean(job.crossStringSource) : !job.crossStringSource && job.stringSource === string)))
 }
 
 export function countStates(jobs: ActivityJob[]) {
-    const counts = Object.fromEntries(JOB_STATES.map((state) => [state, 0])) as Record<JobState, number>
-    for (const job of jobs) counts[jobState(job)]++
+    const counts = Object.fromEntries(STATE_FILTERS.map((state) => [state, 0])) as Record<StateFilter, number>
+    for (const job of jobs) {
+        counts[jobState(job)]++
+        if (job.isDone) counts.done++
+    }
     return counts
 }
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { JOB_STATES, JOB_STATE_LABELS, ROLLING_PERIODS, activityStats, type JobFilter, type JobState } from '@/lib/activity-stats'
+import { ROLLING_PERIODS, STATE_FILTERS, STATE_FILTER_LABELS, activityStats, type JobFilter } from '@/lib/activity-stats'
 import { SPORTS, formatEuros } from '@/lib/domain'
 import { cn } from '@/lib/utils'
 
@@ -24,15 +24,12 @@ function Segments<T extends string | null>({ label, options, value, onChange }: 
 }
 
 // Le même encadré sur le dashboard et dans les stats : mêmes filtres, mêmes règles, mêmes chiffres.
-export function ActivityBox({ stats, filter, onChange, years, states = JOB_STATES, allLabel }: {
+export function ActivityBox({ stats, filter, onChange, years }: {
     stats: ReturnType<typeof activityStats>
     filter: JobFilter
     onChange: (filter: JobFilter) => void
     years: number[]
-    states?: readonly JobState[]
-    allLabel: string
 }) {
-    const allCount = states.reduce((sum, state) => sum + stats.states[state], 0)
     const metrics = [
         { label: 'Raquettes faites', value: String(stats.volume), detail: `${stats.total} enregistrée${stats.total > 1 ? 's' : ''}` },
         { label: 'Montant encaissé', value: formatEuros(stats.revenue), detail: stats.upcoming > 0 ? `${formatEuros(stats.upcoming)} à venir à la remise` : 'Rien à venir' },
@@ -73,7 +70,7 @@ export function ActivityBox({ stats, filter, onChange, years, states = JOB_STATE
             </dl>
 
             <div role="group" aria-label="État des raquettes" className="flex flex-wrap gap-2 border-t border-line p-3">
-                {([[null, allLabel, allCount], ...states.map((state) => [state, JOB_STATE_LABELS[state].many, stats.states[state]] as const)] as const).map(([state, label, count]) => {
+                {([[null, 'Toutes', stats.states.todo + stats.states.done], ...STATE_FILTERS.map((state) => [state, STATE_FILTER_LABELS[state], stats.states[state]] as const)] as const).map(([state, label, count]) => {
                     const pressed = (filter.state ?? null) === state
                     return (
                         <button key={label} type="button" aria-pressed={pressed} onClick={() => onChange({ ...filter, state: pressed ? null : state })}

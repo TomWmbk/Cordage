@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { ActivityBox, activityYears } from '@/components/activity-box'
-import { JOB_STATE_LABELS, STRING_FILTERS, activityStats, filterJobs, type JobFilter, type StringFilter } from '@/lib/activity-stats'
+import { STATE_FILTER_LABELS, STRING_FILTERS, activityStats, filterJobs, type JobFilter, type StringFilter } from '@/lib/activity-stats'
 import type { ReportJob } from '@/lib/report-jobs'
 import { formatEuros } from '@/lib/domain'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
@@ -21,10 +21,10 @@ export function ActivityReport({ jobs }: { jobs: ReportJob[] }) {
     const busiest = Math.max(1, ...stats.week)
 
     return <section className="mb-8 space-y-4">
-        <ActivityBox stats={stats} filter={filter} onChange={setFilter} years={activityYears(jobs)} allLabel="Toutes" />
+        <ActivityBox stats={stats} filter={filter} onChange={setFilter} years={activityYears(jobs)} />
 
         {filter.state && <div className="border border-line bg-surface">
-            <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">{JOB_STATE_LABELS[filter.state].many} · {listed.length}</h2>
+            <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">{STATE_FILTER_LABELS[filter.state]} · {listed.length}</h2>
             <ul className="divide-y divide-line">{listed.slice(0, LIST_LIMIT).map((job) => <li key={job.id}>
                 <Link href={`/clients/${job.customerId}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-acid/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-acid">
                     <span className="min-w-0">

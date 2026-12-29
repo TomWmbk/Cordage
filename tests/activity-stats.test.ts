@@ -63,9 +63,10 @@ test('stats filter by sport, string and state, and state counts ignore the selec
     assert.equal(activityStats(jobs, { period: 'all', sport: 'Badminton' }, now).total, 1)
     assert.equal(activityStats(jobs, { period: 'all', string: 'hybrid' }, now).total, 1)
     assert.equal(activityStats(jobs, { period: 'all', string: 'shop' }, now).total, 3)
+    assert.equal(activityStats(jobs, { period: 'all', state: 'done' }, now).total, 3)
     const unpaid = activityStats(jobs, { period: 'all', state: 'returned-unpaid' }, now)
     assert.equal(unpaid.total, 1)
-    assert.deepEqual(unpaid.states, { 'todo': 1, 'ready-unpaid': 1, 'ready-paid': 0, 'returned-unpaid': 1, 'closed': 1 })
+    assert.deepEqual(unpaid.states, { 'todo': 1, 'done': 3, 'ready-unpaid': 1, 'ready-paid': 0, 'returned-unpaid': 1, 'closed': 1 })
 })
 
 test('rolling periods start on the same day n months ago, clamped to the end of the month', () => {

@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fr.cordage.app.data.Customer
 import fr.cordage.app.data.Reel
+import fr.cordage.app.data.StatsFilter
 import fr.cordage.app.data.TimePoint
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -72,7 +73,7 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 private val PERIODS = listOf("1m" to "1 mois", "6m" to "6 mois", "12m" to "1 an", "all" to "Tout")
-private val STATES = listOf("todo" to "À corder", "ready-unpaid" to "Prêtes non payées", "ready-paid" to "Prêtes payées", "returned-unpaid" to "Rendues non payées", "closed" to "Rendues et payées")
+private val STATES = listOf("todo" to "À corder", "done" to "Raquettes faites", "ready-unpaid" to "Prêtes non payées", "ready-paid" to "Prêtes payées", "returned-unpaid" to "Rendues non payées", "closed" to "Rendues et payées")
 
 fun shortDate(iso: String): String = runCatching {
     OffsetDateTime.parse(iso).format(DateTimeFormatter.ofPattern("d MMM yy", Locale.FRENCH))
@@ -340,7 +341,8 @@ private fun ReelCard(r: Reel, onClick: () -> Unit) {
 @Composable
 fun StatsScreen(vm: AppViewModel, onOpenCustomer: (Int) -> Unit) {
     val p = LocalPalette.current
-    LaunchedEffect(Unit) { vm.loadStats() }
+    // Chaque ouverture repart sur « Tout ».
+    LaunchedEffect(Unit) { vm.loadStats(StatsFilter()) }
     val s = vm.stats
     val filter = vm.statsFilter
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 40.dp)) {
@@ -361,7 +363,7 @@ fun StatsScreen(vm: AppViewModel, onOpenCustomer: (Int) -> Unit) {
                     Tile(euro(s.margin), "Bénéfice", color = p.fait)
                     Tile(euro(if (s.debt > 0) -s.debt else 0.0), "Solde à encaisser", color = if (s.debt > 0) p.paye else null)
                 }
-                Chips(listOf<Pair<String?, String>>(null to "Toutes ${s.states.sumOf { it.count }}") + STATES.map { (key, label) -> key to "$label ${s.states.firstOrNull { it.state == key }?.count ?: 0}" }, filter.state) {
+                Chips(listOf<Pair<String?, String>>(null to "Toutes ${s.states.filter { it.state == "todo" || it.state == "done" }.sumOf { it.count }}") + STATES.map { (key, label) -> key to "$label ${s.states.firstOrNull { it.state == key }?.count ?: 0}" }, filter.state) {
                     vm.loadStats(filter.copy(state = it))
                 }
                 Text(listOfNotNull(

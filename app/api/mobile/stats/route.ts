@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireRole } from '@/lib/auth'
-import { JOB_STATES, activityStats, filterJobs, parseJobFilter } from '@/lib/activity-stats'
+import { STATE_FILTERS, activityStats, filterJobs, parseJobFilter } from '@/lib/activity-stats'
 import { getReportJobs } from '@/lib/report-jobs'
 
 export const dynamic = 'force-dynamic'
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
             ...stats,
             years,
             reels: stats.reels.slice(0, 6),
-            states: JOB_STATES.map((state) => ({ state, count: states[state] })),
+            states: STATE_FILTERS.map((state) => ({ state, count: states[state] })),
             jobs: filter.state ? filterJobs(all, filter).slice(0, 50).map(({ id, customerId, customerName, sport, racket, price, dueCents, isReturned, createdAt }) => ({ id, customerId, customerName, sport, racket, price, dueCents, isReturned, createdAt })) : [],
             // Lus par les versions 0.2 de l'app Android.
             year: typeof filter.period === 'number' ? filter.period : 0,

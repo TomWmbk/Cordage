@@ -104,7 +104,7 @@ class ScreenshotTest {
             it.stats = Stats(
                 years = listOf(2026, 2025), total = 210, revenue = 4280.0, costs = 1310.0, volume = 196, debt = 79.0, upcoming = 142.0,
                 margin = 2970.0, average = 21.8, customers = 74,
-                states = listOf(StateCount("todo", 4), StateCount("ready-unpaid", 5), StateCount("ready-paid", 2), StateCount("returned-unpaid", 3), StateCount("closed", 196)),
+                states = listOf(StateCount("todo", 4), StateCount("done", 206), StateCount("ready-unpaid", 5), StateCount("ready-paid", 2), StateCount("returned-unpaid", 3), StateCount("closed", 196)),
                 timeline = listOf(9, 12, 15, 18, 22, 25, 14, 8, 21, 19, 17, 16).mapIndexed { i, v -> TimePoint(listOf("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")[i] + " 26", v, v * 21.8) },
                 reels = listOf(ReelStat("Luxilon Alu Power", 58, 1276.0, 240.0, 0), ReelStat("RPM Blast", 41, 861.0, 160.0, 0), ReelStat("Yonex BG80", 36, 648.0, 58.0, 0)),
                 sports = listOf(SportStat("Tennis", 128, 3, 4, 119, 2, 61.0), SportStat("Badminton", 61, 1, 2, 57, 1, 18.0), SportStat("Squash", 21, 0, 1, 20, 0, 0.0)),
