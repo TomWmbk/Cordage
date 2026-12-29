@@ -49,6 +49,7 @@ model User {
   sessionVersion Int @default(0) // Augmente au changement de mot de passe : les anciens jetons sont refusés
   role      String   @default("stringer") // "stringer" or "player"
   laborPrice Float   @default(10)
+  readyMessage String? // Message « raquette prête » personnalisé, null : texte par défaut
   racketBrands RacketBrand[]
   stringingLengths StringingLength[]
   createdAt DateTime @default(now())

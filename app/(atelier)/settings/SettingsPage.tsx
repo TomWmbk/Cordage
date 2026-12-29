@@ -1,6 +1,7 @@
 import { PageIntro } from '@/components/page-intro'
 import { PricingSettingsForm } from '@/components/pricing-settings-form'
 import { ProfileSettingsForm } from '@/components/profile-settings-form'
+import { ReadyMessageForm } from '@/components/ready-message-form'
 import { StringingLengthsForm } from '@/components/stringing-lengths-form'
 import { db } from '@/lib/db'
 import { loadLengths } from '@/lib/reel-inventory'
@@ -14,7 +15,7 @@ import { formatUserReference } from '@/lib/domain'
 export const dynamic = 'force-dynamic'
 
 export default async function SettingsPage() {
-    const { id, username, email, laborPrice, referenceCode } = await requireRole('stringer')
+    const { id, username, email, laborPrice, readyMessage, referenceCode } = await requireRole('stringer')
     const [brands, lengths] = await Promise.all([getRacketBrands(id), loadLengths(db, id)])
 
     return (
@@ -30,6 +31,7 @@ export default async function SettingsPage() {
                     <PricingSettingsForm laborPrice={laborPrice} />
                     <StringingLengthsForm lengths={lengths} />
                 </div>
+                <ReadyMessageForm template={readyMessage} atelierName={username} />
                 <RacketBrandSettings brands={brands} />
                 <AccountSecurityForm />
             </div>

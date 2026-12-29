@@ -21,18 +21,24 @@ import fr.cordage.app.R
 @Immutable
 data class Palette(
     val bg: Color, val surface: Color, val surface2: Color, val ink: Color, val muted: Color, val line: Color,
-    val fait: Color, val paye: Color, val rendu: Color, val on: Color,
+    val fait: Color, val paye: Color, val rendu: Color, val on: Color, val debt: Color,
+    // Panneau sombre qui porte l'information principale de chaque écran.
+    val panel: Color, val onPanel: Color, val panelMuted: Color, val panelLine: Color, val panelAccent: Color, val onPanelAccent: Color, val panelDebt: Color,
 )
 
 val LightPalette = Palette(
-    bg = Color(0xFFEFEDE6), surface = Color(0xFFFAF9F5), surface2 = Color(0xFFF2F0E9), ink = Color(0xFF151917),
-    muted = Color(0xFF6B706B), line = Color(0xFFDCD8CC), fait = Color(0xFF1E6B3C), paye = Color(0xFFC4501F),
-    rendu = Color(0xFF2462A6), on = Color.White,
+    bg = Color(0xFFF3F0E8), surface = Color(0xFFFBFAF6), surface2 = Color(0xFFE8E5DC), ink = Color(0xFF171C19),
+    muted = Color(0xFF5F645F), line = Color(0xFFD8D5CC), fait = Color(0xFF1E6B3C), paye = Color(0xFFB3471A),
+    rendu = Color(0xFF2462A6), on = Color.White, debt = Color(0xFFB91C1C),
+    panel = Color(0xFF171C19), onPanel = Color.White, panelMuted = Color(0xFFC9C6BF), panelLine = Color(0xFF3A413C),
+    panelAccent = Color(0xFF9ED3A9), onPanelAccent = Color(0xFF171C19), panelDebt = Color(0xFFFCA5A5),
 )
 val DarkPalette = Palette(
     bg = Color(0xFF0E1110), surface = Color(0xFF181C1A), surface2 = Color(0xFF222825), ink = Color(0xFFECEAE2),
     muted = Color(0xFF9AA29B), line = Color(0xFF2E3430), fait = Color(0xFF8FC79B), paye = Color(0xFFE07A4F),
-    rendu = Color(0xFF7FA9E0), on = Color(0xFF0E1110),
+    rendu = Color(0xFF7FA9E0), on = Color(0xFF0E1110), debt = Color(0xFFFCA5A5),
+    panel = Color(0xFF222825), onPanel = Color(0xFFECEAE2), panelMuted = Color(0xFFB9BFB8), panelLine = Color(0xFF3F4742),
+    panelAccent = Color(0xFF8FC79B), onPanelAccent = Color(0xFF0E1110), panelDebt = Color(0xFFFCA5A5),
 )
 
 val LocalPalette = staticCompositionLocalOf { LightPalette }

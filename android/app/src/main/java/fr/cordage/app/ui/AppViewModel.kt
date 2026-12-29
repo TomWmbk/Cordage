@@ -48,7 +48,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         internal set
     var refreshing by mutableStateOf(false)
         private set
-    var closing by mutableStateOf(setOf<Int>())
+    // Poses dont une action est en cours : leurs boutons attendent.
+    var busy by mutableStateOf(setOf<Int>())
         private set
 
     private val _messages = MutableSharedFlow<Message>(extraBufferCapacity = 4)
@@ -195,54 +196,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         customer = api.customer(id)
     }
 
-    private fun patchLocal(id: Int, change: (Job) -> Job) {
-        overview = overview?.let { o -> o.copy(jobs = o.jobs.map { if (it.id == id) change(it) else it }) }
+    private suspend fun reloadAll() {
+        overview = api.overview()
+        customer?.let { customer = api.customer(it.id) }
     }
 
-    // Les compteurs, soldes et montants viennent du serveur : relus après le dernier appui en cours.
-    private var pendingToggles = 0
+    // Coche des étapes sur une ou plusieurs poses, dans l'ordre. L'annulation remet chaque pose comme avant.
+    fun advance(jobs: List<Job>, fields: List<String>, done: String) = run {
+        val ids = jobs.map { it.id }.toSet()
+        if (ids.any { it in busy }) return@run
+        busy = busy + ids
+        val changed = mutableListOf<Pair<Job, String>>()
+        try {
+            for (job in jobs) for (field in fields) {
+                api.setStatus(job.id, field, true)
+                changed += job to field
+            }
+        } catch (e: SessionExpired) {
+            throw e
+        } catch (e: Exception) {
+            throw if (changed.isEmpty()) e else Exception("${changed.map { it.first.id }.distinct().size} sur ${jobs.size} enregistrées. ${e.message}")
+        } finally {
+            busy = busy - ids
+            runCatching { reloadAll() }
+        }
+        say(done) {
+            run {
+                changed.reversed().forEach { (job, field) ->
+                    // Un acompte déjà reçu ne doit pas disparaître avec l'annulation.
+                    if (field == "isPaid" && job.receivedCents > 0) api.setReceived(job.id, "${job.receivedCents / 100}.${"%02d".format(job.receivedCents % 100)}")
+                    else api.setStatus(job.id, field, false)
+                }
+                reloadAll()
+            }
+        }
+    }
 
-    fun toggle(job: Job, field: String) {
-        val enabled = when (field) {
-            "isDone" -> !job.isDone
-            "isPaid" -> !job.isPaid
-            else -> !job.isReturned
-        }
-        val updated = when (field) {
-            "isDone" -> job.copy(isDone = enabled, isReturned = if (enabled) job.isReturned else false)
-            "isPaid" -> job.copy(isPaid = enabled, dueCents = if (enabled) 0 else job.dueCents)
-            else -> job.copy(isReturned = enabled)
-        }
-        patchLocal(job.id) { updated }
-        val finished = updated.isDone && updated.isPaid && updated.isReturned
-        run {
-            pendingToggles++
-            try {
-                api.setStatus(job.id, field, enabled)
-            } catch (e: Exception) {
-                patchLocal(job.id) { job }
-                throw e
-            } finally {
-                pendingToggles--
-            }
-            if (!finished) {
-                if (pendingToggles == 0) {
-                    val fresh = api.overview()
-                    if (pendingToggles == 0) overview = fresh
-                }
-            } else {
-                closing = closing + job.id
-                kotlinx.coroutines.delay(900)
-                overview = api.overview()
-                closing = closing - job.id
-                say("${job.customerName.substringBefore(' ')} clôturée") {
-                    run {
-                        api.setStatus(job.id, field, false)
-                        overview = api.overview()
-                    }
-                }
-            }
-        }
+    // Décoche une étape touchée par erreur.
+    fun undoStep(job: Job, field: String) = run {
+        api.setStatus(job.id, field, false)
+        reloadAll()
     }
 
     fun delete(job: Job) = run {
@@ -256,6 +249,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setLengths(metres: Map<String, String>, onDone: () -> Unit, onError: (String) -> Unit) =
         act("Longueurs enregistrées", onDone, onError) { api.setLengths(metres) }
+
+    fun setReadyMessage(text: String, onDone: () -> Unit, onError: (String) -> Unit) =
+        act("Message enregistré", onDone, onError) { api.setReadyMessage(text) }
 
     fun setLaborPrice(price: Double) = act("Prix de la pose : ${euro(price)}") { api.setLaborPrice(price) }
 }

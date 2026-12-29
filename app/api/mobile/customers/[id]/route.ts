@@ -17,7 +17,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
             include: {
                 jobs: {
                     orderBy: { createdAt: 'desc' },
-                    select: { id: true, createdAt: true, tension: true, racketBrand: true, racketModel: true, stringName: true, stringSource: true, crossStringName: true, crossStringSource: true, isDone: true, ...paymentSelect },
+                    select: { id: true, sport: true, createdAt: true, tension: true, racketBrand: true, racketModel: true, stringName: true, stringSource: true, crossStringName: true, crossStringSource: true, isDone: true, ...paymentSelect },
                 },
             },
         })
@@ -38,6 +38,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
             balanceCents: customerBalance(customer.jobs),
             jobs: customer.jobs.map((job) => ({
                 id: job.id,
+                sport: job.sport,
                 createdAt: job.createdAt.toISOString(),
                 tension: job.tension,
                 racket: [job.racketBrand, job.racketModel].filter(Boolean).join(' '),

@@ -186,6 +186,10 @@ class Api(private val session: Session) {
         call("PATCH", "/api/mobile/settings", obj("laborPrice" to price))
     }
 
+    suspend fun setReadyMessage(text: String) {
+        call("PATCH", "/api/mobile/settings", obj("readyMessage" to text))
+    }
+
     // Clés : Tennis_full, Tennis_mains, Tennis_crosses… en mètres.
     suspend fun setLengths(metres: Map<String, String>) {
         call("PUT", "/api/mobile/settings", obj(*metres.toList().toTypedArray()))

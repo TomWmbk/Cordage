@@ -136,8 +136,8 @@ test('CA7/CA9 the new migrations run on a filled database and give every stringe
 })
 
 test('CA10 the ready e-mail stays readable without model or string name', () => {
-    const { text } = racketReadyEmail({ customerFirstName: 'Marc', racketBrand: 'Head', racketModel: null, stringName: null, tension: '24/23', dueCents: 0, atelierName: 'tom', canReply: true })
-    assert.match(text, /Votre raquette Head est prête \(24\/23 kg\)\./)
+    const { text } = racketReadyEmail({ template: null, customerFirstName: 'Marc', racketBrand: 'Head', racketModel: null, stringName: null, tension: '24/23', dueCents: 0, atelierName: 'tom', canReply: true })
+    assert.match(text, /Votre raquette Head est prête \(cordage de l’atelier, 24\/23 kg\)\./)
     assert.match(text, /Tout est déjà réglé/)
 })
 

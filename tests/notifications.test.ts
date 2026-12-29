@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { sendMail } from '../lib/mailer.ts'
-import { linkRequestEmail, racketReadyEmail, racketReadyMessage, stringingDecisionEmail, stringingRequestEmail } from '../lib/notifications.ts'
+import { linkRequestEmail, racketReadyEmail, stringingDecisionEmail, stringingRequestEmail } from '../lib/notifications.ts'
+import { DEFAULT_READY_MESSAGE, parseReadyMessage, renderReadyMessage } from '../lib/ready-message.ts'
 import { generateReferenceCode } from '../lib/stringer-reference.ts'
 import { formatUserReference, parseUserReference } from '../lib/domain.ts'
 
@@ -20,7 +21,7 @@ test('a typed reference is read back, ignoring case and spaces, and must end wit
 })
 
 test('the ready e-mail names the racket, the stringing and what is left to pay', () => {
-    const job = { customerFirstName: 'Léa', racketBrand: 'Yonex', racketModel: 'Astrox 88D', stringName: 'Yonex BG65', tension: '11', dueCents: 1800, atelierName: 'tom', canReply: true }
+    const job = { template: null, customerFirstName: 'Léa', racketBrand: 'Yonex', racketModel: 'Astrox 88D', stringName: 'Yonex BG65', tension: '11', dueCents: 1800, atelierName: 'tom', canReply: true }
     const { subject, text } = racketReadyEmail(job)
 
     assert.equal(subject, 'Votre raquette est prête')
@@ -28,16 +29,33 @@ test('the ready e-mail names the racket, the stringing and what is left to pay',
     assert.match(text, /Votre raquette Yonex Astrox 88D est prête \(Yonex BG65, 11 kg\)\./)
     assert.match(text, /Le règlement de 18,00\s€ pourra se faire à ce moment-là\./)
     assert.match(racketReadyEmail({ ...job, dueCents: 0 }).text, /Tout est déjà réglé/)
-    assert.match(text, /répondez simplement à cet e-mail/)
-    assert.doesNotMatch(racketReadyEmail({ ...job, canReply: false }).text, /répondez/)
+    assert.match(text, /Répondez simplement à cet e-mail/)
+    assert.doesNotMatch(racketReadyEmail({ ...job, canReply: false }).text, /Répondez/)
 })
 
 test('the WhatsApp message is polite, uses vous and comes from the stringer', () => {
-    const text = racketReadyMessage({ customerFirstName: 'Léa', racketBrand: 'Non renseignée', racketModel: null, stringName: 'Bobine du joueur', crossStringName: 'Babolat RPM', tension: '24/23', dueCents: 0, atelierName: 'tom' })
+    const text = renderReadyMessage(null, { customerFirstName: 'Léa', racketBrand: 'Non renseignée', racketModel: null, stringName: 'Bobine du joueur', crossStringName: 'Babolat RPM', tension: '24/23', dueCents: 0, atelierName: 'tom' })
     assert.match(text, /^Bonjour Léa,\n\nJ’espère que vous allez bien\./)
     assert.match(text, /Votre raquette est prête \(votre cordage \/ Babolat RPM, 24\/23 kg\)\./)
     assert.match(text, /à bientôt,\ntom$/)
     assert.doesNotMatch(text, /\b(ta|ton|tes|tu)\b/)
+})
+
+test('a stringer writes their own message with fields between braces', () => {
+    const job = { customerFirstName: 'Léa', racketBrand: 'Yonex', racketModel: 'Astrox', stringName: 'BG65', tension: '11', dueCents: 1800, atelierName: 'tom' }
+    const template = 'Bonjour {Prenom}, votre raquette { raquette } est prête. Le montant à régler est de {montant}. À bientôt !'
+    assert.match(renderReadyMessage(template, job), /^Bonjour Léa, votre raquette Yonex Astrox est prête\. Le montant à régler est de 18,00\s€\. À bientôt !$/)
+    assert.equal(renderReadyMessage(template, { ...job, dueCents: 0 }), 'Bonjour Léa, votre raquette Yonex Astrox est prête. Tout est déjà réglé, vous n’avez rien à prévoir. À bientôt !')
+    assert.equal(renderReadyMessage('Bonjour {prénom}, votre {raquette} vous attend.', { ...job, racketBrand: 'Non renseignée', racketModel: null }), 'Bonjour Léa, votre vous attend.')
+})
+
+test('a message is checked before it is saved, and empty means the default text', () => {
+    assert.deepEqual(parseReadyMessage(' Bonjour {prénom} \r\n'), { ok: true, data: 'Bonjour {prénom}' })
+    for (const value of ['', '   ', null, DEFAULT_READY_MESSAGE]) assert.deepEqual(parseReadyMessage(value), { ok: true, data: null })
+    const unknown = parseReadyMessage('Bonjour {pseudo}')
+    assert.match(unknown.ok ? '' : unknown.error, /^\{pseudo\} n’existe pas/)
+    assert.deepEqual(parseReadyMessage('Bonjour {prénom'), { ok: false, error: 'Il manque une accolade : écrivez par exemple {prénom}.' })
+    assert.equal(parseReadyMessage('x'.repeat(1001)).ok, false)
 })
 
 test('without Brevo credentials no e-mail is sent', async () => {

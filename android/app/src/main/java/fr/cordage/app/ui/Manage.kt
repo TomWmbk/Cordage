@@ -4,12 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
@@ -25,6 +28,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -47,7 +53,7 @@ private fun SheetColumn(content: @Composable () -> Unit) {
 
 @Composable
 private fun ErrorText(error: String?) {
-    error?.let { Text(it, style = Type.label, color = LocalPalette.current.paye) }
+    error?.let { Text(it, style = Type.small, color = LocalPalette.current.debt) }
 }
 
 @Composable
@@ -75,7 +81,7 @@ fun CustomerEditSheet(vm: AppViewModel, detail: CustomerDetail, onDone: () -> Un
         Field("Nom", lastName, { lastName = it }, capitalize = true)
         Field("Téléphone", phone, { phone = it }, keyboard = KeyboardType.Phone)
         Field("E-mail", email, { email = it }, keyboard = KeyboardType.Email)
-        Chips(SPORTS.map { it to it }, sport) { sport = it ?: sport }
+        Tabs(SPORTS.map { it to it }, sport) { sport = it ?: sport }
         ErrorText(error)
         PrimaryButton("Enregistrer") {
             vm.updateCustomer(detail.id, CustomerInput(firstName.trim(), lastName.trim().ifBlank { null }, phone.trim().ifBlank { null }, email.trim().ifBlank { null }, sport), onDone) { error = it }
@@ -108,7 +114,8 @@ fun ReferenceSheet(vm: AppViewModel, reel: Reel?, onDone: () -> Unit) {
     var sport by remember { mutableStateOf(reel?.sport) }
     var purchase by remember { mutableStateOf("") }
     var length by remember { mutableStateOf("") }
-    var remaining by remember { mutableStateOf("") }
+    // Reprend la longueur saisie tant qu'on ne la change pas.
+    var remaining by remember { mutableStateOf<String?>(null) }
     var inStock by remember { mutableStateOf(reel?.isInStock ?: true) }
     var alert by remember { mutableStateOf(reel?.lowStockEmail ?: false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -117,12 +124,12 @@ fun ReferenceSheet(vm: AppViewModel, reel: Reel?, onDone: () -> Unit) {
         Field("Marque", brand, { brand = it }, capitalize = true)
         Field("Modèle", model, { model = it })
         Field("Jauge (ex. 1.25)", gauge, { gauge = it }, keyboard = KeyboardType.Decimal)
-        Chips(listOf<Pair<String?, String>>(null to "Tous sports") + SPORTS.map { it to it }, sport) { sport = it }
-        Chips(listOf<Pair<String?, String>>(null to "Type ?") + STRING_TYPES.map { it to it }, type) { type = it }
+        Tabs(listOf<Pair<String?, String>>(null to "Tous sports") + SPORTS.map { it to it }, sport) { sport = it }
+        Tabs(listOf<Pair<String?, String>>(null to "Type ?") + STRING_TYPES.map { it to it }, type) { type = it }
         Field("Prix de vente au client (€)", price, { price = it }, keyboard = KeyboardType.Decimal)
         if (reel == null) {
             Text("Première bobine (facultatif)", style = Type.small.copy(fontWeight = FontWeight.Bold), color = LocalPalette.current.ink)
-            ReelFields(purchase, { purchase = it }, length, { length = it }, remaining, { remaining = it })
+            ReelFields(purchase, { purchase = it }, length, { length = it }, remaining ?: length, { remaining = it })
         }
         CheckLine("En vente", inStock) { inStock = it }
         CheckLine("Me prévenir par e-mail quand le stock est bas", alert) { alert = it }
@@ -133,7 +140,7 @@ fun ReferenceSheet(vm: AppViewModel, reel: Reel?, onDone: () -> Unit) {
             vm.saveReference(reel?.id, ReferenceInput(
                 brand = brand.trim(), model = model.trim(), sport = sport, gauge = gauge.trim().ifBlank { null }, type = type, price = value,
                 isInStock = inStock, lowStockEmail = alert,
-                purchasePrice = decimal(purchase).ifBlank { null }, length = decimal(length).ifBlank { null }, remainingLength = decimal(remaining).ifBlank { null },
+                purchasePrice = decimal(purchase).ifBlank { null }, length = decimal(length).ifBlank { null }, remainingLength = decimal(remaining ?: length).ifBlank { null },
             ), onDone) { error = it }
         }
     }
@@ -153,21 +160,23 @@ private fun ReelFields(
 }
 
 @Composable
-fun ReelSheet(vm: AppViewModel, id: Int, onEdit: (Reel) -> Unit, onDone: () -> Unit) {
+fun ReelSheet(vm: AppViewModel, id: Int, startAdding: Boolean, onEdit: (Reel) -> Unit, onDone: () -> Unit) {
     val p = LocalPalette.current
     val reel = vm.stock?.firstOrNull { it.id == id } ?: return
     // Formulaire ouvert : 0 pour une nouvelle bobine, sinon l'id de la bobine à corriger.
-    var form by remember { mutableStateOf<Int?>(null) }
-    var purchase by remember { mutableStateOf("") }
-    var length by remember { mutableStateOf("") }
-    var remaining by remember { mutableStateOf("") }
+    var form by remember { mutableStateOf(if (startAdding) 0 else null) }
+    val last = reel.reels.firstOrNull()
+    var purchase by remember { mutableStateOf(last?.let { fmtMoney(it.purchaseCents) } ?: "") }
+    var length by remember { mutableStateOf(last?.let { metresValue(it.lengthCm) } ?: "200") }
+    // Reprend la longueur saisie tant qu'on ne la change pas.
+    var remaining by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     fun openForm(source: ReelPurchase?, correcting: Boolean) {
         purchase = source?.let { fmtMoney(it.purchaseCents) } ?: ""
         length = source?.let { metresValue(it.lengthCm) } ?: "200"
-        remaining = if (correcting) metresValue(source!!.remainingCm) else ""
+        remaining = if (correcting) metresValue(source!!.remainingCm) else null
         error = null
         form = if (correcting) source!!.id else 0
     }
@@ -185,31 +194,31 @@ fun ReelSheet(vm: AppViewModel, id: Int, onEdit: (Reel) -> Unit, onDone: () -> U
                     Text("${metres(r.remainingCm)} sur ${metres(r.lengthCm)}", style = Type.body.copy(fontWeight = FontWeight.Bold), color = p.ink)
                     Text("Achetée ${shortDate(r.createdAt)} · ${euroCents(r.purchaseCents)}", style = Type.small, color = p.muted)
                 }
-                Text("Corriger", style = Type.label, color = p.rendu, modifier = Modifier.clickableNoRipple { openForm(r, true) }.padding(8.dp))
+                LinkText("Corriger") { openForm(r, true) }
                 if (r.remainingCm == r.lengthCm) {
-                    Text("Retirer", style = Type.label, color = p.paye, modifier = Modifier.clickableNoRipple { vm.cancelReel(reel.id, r.id) }.padding(8.dp))
+                    Spacer(Modifier.width(16.dp)); LinkText("Retirer", p.debt) { vm.cancelReel(reel.id, r.id) }
                 }
             }
         }
         if (reel.reels.isEmpty()) Text("Aucune bobine enregistrée : le stock n'est pas suivi.", style = Type.small, color = p.muted)
         val editing = form
         if (editing != null) {
-            ReelFields(purchase, { purchase = it }, length, { length = it }, remaining, { remaining = it })
+            ReelFields(purchase, { purchase = it }, length, { length = it }, remaining ?: length, { remaining = it })
             ErrorText(error)
             PrimaryButton(if (editing == 0) "Ajouter la bobine" else "Enregistrer la correction") {
-                if (decimal(purchase).isEmpty() || decimal(length).isEmpty() || (editing != 0 && decimal(remaining).isEmpty())) { error = "Indiquez le prix d'achat et les longueurs."; return@PrimaryButton }
-                val input = ReelInput(decimal(purchase), decimal(length), decimal(remaining).ifBlank { null })
+                if (decimal(purchase).isEmpty() || decimal(length).isEmpty() || (editing != 0 && decimal(remaining ?: length).isEmpty())) { error = "Indiquez le prix d'achat et les longueurs."; return@PrimaryButton }
+                val input = ReelInput(decimal(purchase), decimal(length), decimal(remaining ?: length).ifBlank { null })
                 if (editing == 0) vm.addReel(reel.id, input, { form = null }) { error = it }
                 else vm.updateReel(reel.id, editing, input, { form = null }) { error = it }
             }
             SecondaryButton("Annuler", Modifier.fillMaxWidth()) { form = null }
         } else {
             // La liste va de la plus récente à la plus ancienne.
-            PrimaryButton("+ Nouvelle bobine") { openForm(reel.reels.firstOrNull(), false) }
+            PrimaryButton("Ajouter une bobine") { openForm(reel.reels.firstOrNull(), false) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SecondaryButton("Modifier", Modifier.weight(1f)) { onEdit(reel) }
-            SecondaryButton("Supprimer", Modifier.weight(1f), color = p.paye) { confirmDelete = true }
+            SecondaryButton("Supprimer", Modifier.weight(1f), color = p.debt) { confirmDelete = true }
         }
     }
     if (confirmDelete) {
@@ -240,7 +249,7 @@ fun RequestsScreen(vm: AppViewModel, onBack: () -> Unit) {
                     s.message?.let { Text("« $it »", style = Type.small, color = p.ink) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                         PrimaryButton("Accepter", Modifier.weight(1f)) { vm.answerStringing(s.id, true) }
-                        SecondaryButton("Refuser", Modifier.weight(1f), color = p.paye) { vm.answerStringing(s.id, false) }
+                        SecondaryButton("Refuser", Modifier.weight(1f), color = p.debt) { vm.answerStringing(s.id, false) }
                     }
                 }
             }
@@ -259,7 +268,7 @@ fun RequestsScreen(vm: AppViewModel, onBack: () -> Unit) {
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                             PrimaryButton("Accepter", Modifier.weight(1f)) { linking = l.id }
-                            SecondaryButton("Refuser", Modifier.weight(1f), color = p.paye) { vm.answerLink(l.id, false, null, null) }
+                            SecondaryButton("Refuser", Modifier.weight(1f), color = p.debt) { vm.answerLink(l.id, false, null, null) }
                         }
                     }
                 }
@@ -272,7 +281,7 @@ fun RequestsScreen(vm: AppViewModel, onBack: () -> Unit) {
             r.invites.forEach { i ->
                 Row(Modifier.fillMaxWidth().background(p.surface).border(1.dp, p.line).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(listOfNotNull(i.customerName, i.reference).joinToString(" · "), style = Type.small, color = p.ink, modifier = Modifier.weight(1f))
-                    Text("Annuler", style = Type.label, color = p.paye, modifier = Modifier.clickableNoRipple { vm.cancelInvite(i.id) })
+                    LinkText("Annuler", p.debt) { vm.cancelInvite(i.id) }
                 }
             }
         }
@@ -288,7 +297,7 @@ private fun LinkChoice(vm: AppViewModel, requestId: Int, name: String, onDone: (
         Text("Rattacher à une fiche existante ?", style = Type.small.copy(fontWeight = FontWeight.Bold), color = p.ink)
         candidates.forEach { c -> SecondaryButton(c.fullName, Modifier.fillMaxWidth()) { vm.answerLink(requestId, true, c.id, c.sport); onDone() } }
         Text("Ou créer une nouvelle fiche :", style = Type.small, color = p.muted)
-        Chips(SPORTS.map { it to it }, sport) { sport = it ?: sport }
+        Tabs(SPORTS.map { it to it }, sport) { sport = it ?: sport }
         PrimaryButton("Nouvelle fiche $sport") { vm.answerLink(requestId, true, null, sport); onDone() }
     }
 }
@@ -301,6 +310,44 @@ fun BackRow(label: String, onBack: () -> Unit) {
             androidx.compose.material3.Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Retour", tint = p.ink)
         }
         Text(label, style = Type.small.copy(fontWeight = FontWeight.Bold), color = p.muted)
+    }
+}
+
+// Aperçu avec des valeurs d'exemple. Le vrai texte est toujours écrit par le serveur.
+private val SAMPLE = mapOf("prenom" to "Léa", "raquette" to "Yonex Astrox 88", "cordage" to "Yonex BG65", "tension" to "11 kg", "montant" to "18 €")
+private fun plain(text: String) = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").trim().lowercase()
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ReadyMessageSettings(vm: AppViewModel) {
+    val p = LocalPalette.current
+    val user = vm.overview?.user ?: return
+    var text by remember(user.readyTemplate) { mutableStateOf(TextFieldValue(user.readyTemplate)) }
+    var error by remember { mutableStateOf<String?>(null) }
+    Panel {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("MESSAGE « RAQUETTE PRÊTE »", style = Type.name, color = p.ink)
+            Text("Touchez une information pour l'ajouter dans le texte.", style = Type.small, color = p.muted)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                user.readyFields.forEach { field ->
+                    SecondaryButton("{$field}") {
+                        val token = "{$field}"
+                        text = TextFieldValue(text.text.replaceRange(text.selection.min, text.selection.max, token), TextRange(text.selection.min + token.length))
+                        error = null
+                    }
+                }
+            }
+            OutlinedTextField(text, { text = it; error = null }, Modifier.fillMaxWidth(), minLines = 8, colors = fieldColors(), shape = ButtonShape, textStyle = Type.body)
+            Text("Ce que recevra Léa", style = Type.small.copy(fontWeight = FontWeight.Bold), color = p.muted)
+            Text(
+                Regex("\\{([^{}]*)\\}").replace(text.text) { m -> if (plain(m.groupValues[1]) == "atelier") user.username else SAMPLE[plain(m.groupValues[1])] ?: m.value },
+                style = Type.small, color = p.ink, modifier = Modifier.fillMaxWidth().background(p.surface2, ButtonShape).padding(14.dp),
+            )
+            Text("Si la raquette est déjà payée, la phrase avec {montant} devient « Tout est déjà réglé ».", style = Type.small, color = p.muted)
+            ErrorText(error)
+            PrimaryButton("Enregistrer le message", enabled = text.text != user.readyTemplate) { vm.setReadyMessage(text.text, { error = null }) { error = it } }
+            LinkText("Remettre le texte de départ") { vm.setReadyMessage("", { error = null }) { error = it } }
+        }
     }
 }
 
@@ -317,7 +364,7 @@ fun LengthSettings(vm: AppViewModel) {
     var error by remember { mutableStateOf<String?>(null) }
     Panel {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Longueurs de cordage (m)", style = Type.label, color = p.muted)
+            Text("LONGUEURS DE CORDAGE", style = Type.name, color = p.ink)
             Text("Mètres retirés de la bobine à chaque raquette faite. En hybride, montants et travers sont retirés chacun de leur bobine.", style = Type.small, color = p.muted)
             SPORTS.forEach { sport ->
                 Text(sport, style = Type.small.copy(fontWeight = FontWeight.ExtraBold), color = p.ink)
@@ -350,7 +397,7 @@ fun AccountSettings(vm: AppViewModel, onExport: () -> Unit) {
 
     Panel {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Profil", style = Type.label, color = p.muted)
+            Text("PROFIL", style = Type.name, color = p.ink)
             Field("Nom d'utilisateur", username, { username = it })
             Field("E-mail", email, { email = it }, keyboard = KeyboardType.Email)
             ErrorText(profileError)
@@ -358,10 +405,9 @@ fun AccountSettings(vm: AppViewModel, onExport: () -> Unit) {
             user?.reference?.let { Text("Référence cordeur : $it", style = Type.small, color = p.muted) }
         }
     }
-    Spacer(Modifier.height(10.dp))
     Panel {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Mot de passe", style = Type.label, color = p.muted)
+            Text("MOT DE PASSE", style = Type.name, color = p.ink)
             Field("Actuel", current, { current = it }, password = true)
             Field("Nouveau", next, { next = it }, password = true)
             Field("Confirmer", confirm, { confirm = it }, password = true)
@@ -371,10 +417,9 @@ fun AccountSettings(vm: AppViewModel, onExport: () -> Unit) {
             }
         }
     }
-    Spacer(Modifier.height(10.dp))
     Panel {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Marques de raquettes", style = Type.label, color = p.muted)
+            Text("MARQUES DE RAQUETTES", style = Type.name, color = p.ink)
             Text(vm.overview?.brands.orEmpty().joinToString(" · "), style = Type.small, color = p.ink)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Field("Ajouter une marque", brand, { brand = it }, Modifier.weight(1f), capitalize = true)
@@ -383,6 +428,5 @@ fun AccountSettings(vm: AppViewModel, onExport: () -> Unit) {
             ErrorText(brandError)
         }
     }
-    Spacer(Modifier.height(10.dp))
     SecondaryButton("Exporter mes poses (CSV)", Modifier.fillMaxWidth(), onClick = onExport)
 }

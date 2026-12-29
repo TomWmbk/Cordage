@@ -16,8 +16,8 @@ android {
         applicationId = "fr.cordage.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
     }
 
     // Clé de signature hors dépôt : android/keystore.properties (storeFile, storePassword, keyAlias, keyPassword).
@@ -33,7 +33,8 @@ android {
 
     buildTypes {
         release {
-            if (keystore != null) signingConfig = signingConfigs.getByName("release")
+            // Sans clé de publication, la clé locale du Mac : suffisant pour installer l'APK soi-même.
+            signingConfig = signingConfigs.getByName(if (keystore != null) "release" else "debug")
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

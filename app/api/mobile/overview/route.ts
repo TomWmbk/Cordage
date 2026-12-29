@@ -5,7 +5,7 @@ import { customerBalances, paymentForJob, paymentSelect } from '@/lib/customer-b
 import { availableStringReference, posesLeft } from '@/lib/reel-stock'
 import { loadLengths } from '@/lib/reel-inventory'
 import { poseLength, smallestCut } from '@/lib/string-lengths'
-import { racketReadyMessage } from '@/lib/notifications'
+import { DEFAULT_READY_MESSAGE, READY_FIELDS, renderReadyMessage } from '@/lib/ready-message'
 import { calculateJobPrice, formatUserReference, jobStringLabel } from '@/lib/domain'
 import { getRacketBrands } from '@/lib/racket-brands'
 
@@ -55,7 +55,7 @@ export async function GET() {
     return NextResponse.json({
         ok: true,
         data: {
-            user: { username: user.username, email: user.email, laborPrice: user.laborPrice, reference: formatUserReference(user) },
+            user: { username: user.username, email: user.email, laborPrice: user.laborPrice, reference: formatUserReference(user), readyTemplate: user.readyMessage ?? DEFAULT_READY_MESSAGE, readyFields: READY_FIELDS },
             lengths,
             brands,
             pendingRequests: pendingStringing + pendingLinks,
@@ -91,7 +91,7 @@ export async function GET() {
                 isPaid: job.isPaid,
                 isReturned: job.isReturned,
                 createdAt: job.createdAt.toISOString(),
-                readyMessage: racketReadyMessage({ ...job, dueCents: paymentForJob(job).dueCents, customerFirstName: job.customer.firstName, atelierName: user.username }),
+                readyMessage: renderReadyMessage(user.readyMessage, { ...job, dueCents: paymentForJob(job).dueCents, customerFirstName: job.customer.firstName, atelierName: user.username }),
             })),
             customers: customers.map((customer) => {
                 const last = lastJob.get(customer.id)
@@ -120,6 +120,7 @@ export async function GET() {
                 name: [string.brand, string.model, string.gauge].filter(Boolean).join(' '),
                 price: string.price,
                 remaining: string.purchases.length ? posesLeft(string.purchases, poseLength(lengths, string.sport)) : null,
+                sport: string.sport,
                 longestCm: string.purchases.length ? Math.max(...string.purchases.map(({ remainingCm }) => remainingCm)) : null,
             })),
         },

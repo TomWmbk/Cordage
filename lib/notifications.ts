@@ -1,49 +1,15 @@
-import { formatEuros } from './domain.ts'
+import { renderReadyMessage, type ReadyJob } from './ready-message.ts'
 
-type ReadyJob = {
-    customerFirstName: string
-    racketBrand: string
-    racketModel: string | null
-    stringName: string | null
-    crossStringName?: string | null
-    tension: string
-    dueCents: number
-    atelierName: string
-}
-
-// Même texte pour l'e-mail, WhatsApp sur le site et l'app Android.
-function readyLines(job: ReadyJob, closing: string[]) {
-    const racket = [job.racketBrand === 'Non renseignée' ? null : job.racketBrand, job.racketModel].filter(Boolean).join(' ')
-    const strings = [job.stringName, job.crossStringName].filter(Boolean).map((name) => name === 'Bobine du joueur' ? 'votre cordage' : name)
-    const stringing = [strings.join(' / '), `${job.tension} kg`].filter(Boolean).join(', ')
-
-    return [
-        `Bonjour ${job.customerFirstName},`,
-        '',
-        'J’espère que vous allez bien.',
-        `Votre raquette${racket ? ` ${racket}` : ''} est prête (${stringing}). Vous pouvez passer la récupérer quand cela vous arrange.`,
-        '',
-        job.dueCents > 0
-            ? `Le règlement de ${formatEuros(job.dueCents / 100)} pourra se faire à ce moment-là.`
-            : 'Tout est déjà réglé, vous n’avez rien à prévoir.',
-        '',
-        ...closing,
-    ].join('\n')
-}
-
-export function racketReadyEmail({ canReply, ...job }: ReadyJob & { canReply: boolean }): { subject: string; text: string } {
+export function racketReadyEmail({ template, canReply, ...job }: ReadyJob & { template: string | null; canReply: boolean }): { subject: string; text: string } {
     return {
         subject: 'Votre raquette est prête',
-        text: readyLines(job, [
-            ...(canReply ? ['Si vous avez une question, répondez simplement à cet e-mail.', ''] : []),
-            'Merci de votre confiance et à bientôt,',
-            `${job.atelierName} — via Cordage`,
-        ]),
+        text: [
+            renderReadyMessage(template, job),
+            '',
+            ...(canReply ? ['Une question ? Répondez simplement à cet e-mail.'] : []),
+            'Envoyé avec Cordage',
+        ].join('\n'),
     }
-}
-
-export function racketReadyMessage(job: ReadyJob): string {
-    return readyLines(job, ['Merci de votre confiance et à bientôt,', job.atelierName])
 }
 
 function signed(lines: string[], senderName: string): string {

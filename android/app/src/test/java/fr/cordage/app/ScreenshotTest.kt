@@ -34,7 +34,8 @@ import fr.cordage.app.ui.AppViewModel
 import fr.cordage.app.ui.ClientDetailScreen
 import fr.cordage.app.ui.ClientsScreen
 import fr.cordage.app.ui.CordageTheme
-import fr.cordage.app.ui.JobDetail
+import fr.cordage.app.ui.JobScreen
+import fr.cordage.app.ui.TodoPanel
 import fr.cordage.app.ui.LocalPalette
 import fr.cordage.app.ui.LoginScreen
 import fr.cordage.app.ui.NewJobForm
@@ -80,7 +81,7 @@ class ScreenshotTest {
         Customer(4, "Hugo", "Leroy", null, "Squash", "13", 0, 1, "2026-08-20T10:00:00.000Z", "Tecnifibre", null, 1, "shop"),
     )
     private val overview = Overview(
-        UserInfo("atelier", "atelier@exemple.fr", 12.0, "atelier#4821"), 2,
+        UserInfo("atelier", "atelier@exemple.fr", 12.0, "atelier#4821", "Bonjour {prénom},\n\nVotre raquette {raquette} est prête. Le règlement de {montant} pourra se faire à la remise.\n\n{atelier}", listOf("prénom", "raquette", "cordage", "tension", "montant", "atelier")), 2,
         mapOf("Tennis" to SportLengths(1200, 650, 550), "Badminton" to SportLengths(1000, 500, 500), "Squash" to SportLengths(1000, 500, 500)),
         listOf("Babolat", "Head", "Wilson", "Yonex"), jobs, customers,
         listOf(StringOption(1, "Luxilon Alu Power 1.25", 10.0, 7, 8400), StringOption(2, "Yonex BG80", 6.0, 2, 2350), StringOption(3, "Babolat RPM Blast", 9.0, 14, 16800)),
@@ -118,7 +119,7 @@ class ScreenshotTest {
             it.customer = CustomerDetail(
                 1, "Alice", "Martin", "0612345678", "alice@exemple.fr", "Tennis", "24", true, -2200,
                 listOf("24", "24.5", "24", "23.5", "24", "24").mapIndexed { i, t ->
-                    HistoryJob(10 - i, "2026-%02d-05T10:00:00.000Z".format(12 - i * 2), t, "Babolat Pure Aero", "Luxilon Alu Power", 22.0, true, i != 0, true)
+                    HistoryJob(10 - i, "Tennis", "2026-%02d-05T10:00:00.000Z".format(12 - i * 2), t, "Babolat Pure Aero", "Luxilon Alu Power", 22.0, true, i != 0, true)
                 },
             )
         }
@@ -134,21 +135,23 @@ class ScreenshotTest {
         }
     }
 
-    @Test fun plan() = shot("plan") { PlanScreen(it, {}, {}) }
-    @Test fun planNuit() = shot("plan-nuit", night = true) { PlanScreen(it, {}, {}) }
-    @Test fun pose() = shot("detail-pose") { JobDetail(jobs[2], {}, {}, {}, {}, { _, _ -> }, {}) }
+    @Test fun plan() = shot("plan") { PlanScreen(it, {}, {}, {}) }
+    @Test fun planNuit() = shot("plan-nuit", night = true) { PlanScreen(it, {}, {}, {}) }
+    @Test fun planSelection() = shot("plan-selection") { TodoPanel(overview, jobs.filter { !it.isDone }, emptySet(), {}, setOf(1, 4)) {} }
+    @Test fun pose() = shot("detail-pose") { JobScreen(overview, jobs[1], false, {}, { _, _ -> }, {}, {}, {}, {}, { _, _, _ -> }, {}) }
+    @Test fun poseHybride() = shot("detail-pose-hybride", night = true) { JobScreen(overview, jobs[2], false, {}, { _, _ -> }, {}, {}, {}, {}, { _, _, _ -> }, {}) }
     @Test fun nouvellePose() = shot("nouvelle-pose") { NewJobForm(overview, null) { _, _ -> } }
     @Test fun nouvellePoseClient() = shot("nouvelle-pose-client", night = true) { NewJobForm(overview, customers[1]) { _, _ -> } }
     @Test fun nouvellePoseHybride() = shot("nouvelle-pose-hybride") { NewJobForm(overview, customers[2]) { _, _ -> } }
     @Test fun modifierPose() = shot("modifier-pose") { NewJobForm(overview, null, jobs[2]) { _, _ -> } }
     @Test fun demandes() = shot("demandes") { RequestsScreen(it) {} }
-    @Test fun bobine() = shot("bobine") { it.stock = stock; ReelSheet(it, 1, {}) {} }
+    @Test fun bobine() = shot("bobine") { it.stock = stock; ReelSheet(it, 1, false, {}) {} }
     @Test fun reference() = shot("nouvelle-reference") { ReferenceSheet(it, null) {} }
     @Test fun clientModifier() = shot("client-modifier") { m -> CustomerEditSheet(m, m.customer!!) {} }
     @Test fun clients() = shot("clients") { ClientsScreen(it) {} }
     @Test fun fiche() = shot("fiche-client") { ClientDetailScreen(it, customers[0], {}, {}, {}, {}) }
     @Test fun stock() = shot("stock") { StockScreen(it) }
     @Test fun stats() = shot("stats", night = true) { StatsScreen(it) {} }
-    @Test fun reglages() = shot("reglages") { SettingsScreen(it) {} }
+    @Test fun reglages() = shot("reglages") { SettingsScreen(it, {}) {} }
     @Test fun login() = shot("connexion") { LoginScreen(it) }
 }
