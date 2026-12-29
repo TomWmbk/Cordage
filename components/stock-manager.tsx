@@ -6,11 +6,14 @@ import { Card, CardContent } from '@/components/card'
 import { Button } from '@/components/button'
 import { Input } from '@/components/input'
 import { Plus, Pencil, Trash2, X, Search, CircleDotDashed } from 'lucide-react'
-import { addReelPurchase, cancelReelPurchase, createStringReference, updateStringReference, deleteStringReference } from '@/app/(atelier)/stock/actions'
+import { addReelPurchase, cancelReelPurchase, createStringReference, updateReelPurchase, updateStringReference, deleteStringReference } from '@/app/(atelier)/stock/actions'
 import { stockLevel, summarizeReels } from '@/lib/reel-stock'
-import { formatEuros } from '@/lib/domain'
+import { SPORTS, STRING_TYPES, formatEuros } from '@/lib/domain'
+import { formatMetres, poseLength, type LengthsBySport } from '@/lib/string-lengths'
 import { inputStyles } from '@/lib/styles'
 import { onFormSubmit } from '@/lib/utils'
+
+type ReelRow = { id: number; purchaseCents: number; lengthCm: number; remainingCm: number; createdAt: Date }
 
 type StringReference = {
     id: number
@@ -23,7 +26,8 @@ type StringReference = {
     type: string | null
     isInStock: boolean
     lowStockEmail: boolean
-    purchases: { id: number; purchaseCents: number; capacity: number; remaining: number; createdAt: Date }[]
+    sport: string | null
+    purchases: ReelRow[]
 }
 
 const stockColors = {
@@ -33,14 +37,15 @@ const stockColors = {
     inactive: 'border-line bg-surface-strong text-muted',
 }
 
-export function StockManager({ initialStrings }: { initialStrings: StringReference[] }) {
+export function StockManager({ initialStrings, lengths }: { initialStrings: StringReference[]; lengths: LengthsBySport }) {
     const [modal, setModal] = useState<'create' | 'edit' | 'restock' | null>(null)
     const [editingString, setEditingString] = useState<StringReference | null>(null)
+    const [editingReel, setEditingReel] = useState<ReelRow | null>(null)
     const [searchTerm, setSearchTerm] = useState('')
     const [error, setError] = useState('')
     const [submitting, setSubmitting] = useState(false)
     const lastPurchase = editingString?.purchases.at(-1)
-    const purchasePrice = lastPurchase ? lastPurchase.purchaseCents / 100 : editingString?.reelCost ?? ''
+    const reelDefaults = editingReel ?? lastPurchase
     const [cancellingReelId, setCancellingReelId] = useState<number | null>(null)
     const [purchaseFeedback, setPurchaseFeedback] = useState<{ referenceId: number; message: string; error: boolean } | null>(null)
     const closeButtonRef = useRef<HTMLButtonElement>(null)
@@ -55,7 +60,7 @@ export function StockManager({ initialStrings }: { initialStrings: StringReferen
         setSubmitting(true)
         try {
             const result = editingString && modal === 'restock'
-                ? await addReelPurchase(editingString.id, formData)
+                ? editingReel ? await updateReelPurchase(editingString.id, editingReel.id, formData) : await addReelPurchase(editingString.id, formData)
                 : editingString ? await updateStringReference(editingString.id, formData) : await createStringReference(formData)
             if (!result.ok) {
                 setError(result.error)
@@ -80,7 +85,7 @@ export function StockManager({ initialStrings }: { initialStrings: StringReferen
         }
     }
 
-    const handleCancelPurchase = async (reference: StringReference, reel: StringReference['purchases'][number]) => {
+    const handleCancelPurchase = async (reference: StringReference, reel: ReelRow) => {
         if (!confirm(`Annuler l’achat de cette bobine de ${reference.brand} ${reference.model} à ${formatEuros(reel.purchaseCents / 100)} ?`)) return
 
         setCancellingReelId(reel.id)
@@ -99,8 +104,9 @@ export function StockManager({ initialStrings }: { initialStrings: StringReferen
         }
     }
 
-    const openReferenceModal = (str: StringReference, mode: 'edit' | 'restock') => {
+    const openReferenceModal = (str: StringReference, mode: 'edit' | 'restock', reel: ReelRow | null = null) => {
         setError('')
+        setEditingReel(reel)
         setEditingString(str)
         setModal(mode)
     }
@@ -142,13 +148,14 @@ export function StockManager({ initialStrings }: { initialStrings: StringReferen
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                 {filteredStrings.map((str) => {
-                    const { remaining, averageCost } = summarizeReels(str.purchases)
-                    const currentReel = str.purchases.find((reel) => reel.remaining > 0)
-                    const status = remaining !== null ? stockLevel(remaining) : 'inactive'
-                    const remainingLabel = remaining === null
+                    const poseCm = poseLength(lengths, str.sport)
+                    const { remainingCm, poses, costPerPose } = summarizeReels(str.purchases, poseCm)
+                    const currentReel = str.purchases.find((reel) => reel.remainingCm >= poseCm)
+                    const status = poses !== null ? stockLevel(poses) : 'inactive'
+                    const remainingLabel = remainingCm === null
                         ? 'Quantité non suivie'
-                        : `${remaining} pose${remaining > 1 ? 's restantes' : ' restante'}`
-                    const statusLabel = remaining === 0 ? 'Rupture' : status === 'low' ? 'Stock bas' : status === 'warning' ? 'À surveiller' : null
+                        : `${formatMetres(remainingCm)} · ${poses} pose${poses > 1 ? 's' : ''}`
+                    const statusLabel = poses === 0 ? 'Rupture' : status === 'low' ? 'Stock bas' : status === 'warning' ? 'À surveiller' : null
                     return (
                         <Card key={str.id} className="group relative overflow-hidden transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-1 hover:border-ink/40 hover:shadow-[0_16px_34px_color-mix(in_srgb,var(--foreground)_8%,transparent)] dark:hover:border-acid/50">
                             <CardContent className="p-4">
@@ -178,6 +185,7 @@ export function StockManager({ initialStrings }: { initialStrings: StringReferen
                                             {str.gauge} mm
                                         </span>
                                     )}
+                                    <span className="border border-line bg-surface-strong px-2 py-1 text-muted">{str.sport ?? 'Tous sports'}</span>
                                     {str.type && (
                                         <span className="border border-line bg-surface-strong px-2 py-1 text-muted">
                                             {str.type}
@@ -189,14 +197,14 @@ export function StockManager({ initialStrings }: { initialStrings: StringReferen
 
                                 <div className="mt-5 flex items-end justify-between border-t border-line pt-4">
                                     <span className="eyebrow">Prix du cordage</span>
-                                    <span className="metric-number font-display text-3xl font-bold leading-none text-ink dark:text-white">{str.price.toFixed(2)} €</span>
+                                    <span className="metric-number font-display text-3xl font-bold leading-none text-ink dark:text-white">{formatEuros(str.price)}</span>
                                 </div>
-                                {currentReel && <p className="mt-3 text-xs text-muted">Bobine en cours · {formatEuros(currentReel.purchaseCents / 100)} à l’achat · {currentReel.remaining}/{currentReel.capacity} poses</p>}
-                                {averageCost !== null && <p className="mt-1 text-xs text-muted">Coût moyen d’achat · {formatEuros(averageCost)} / pose</p>}
-                                {averageCost === null && str.reelCost !== null && str.jobsPerReel && <p className="mt-3 text-xs text-muted">Coût estimé · {formatEuros(str.reelCost / str.jobsPerReel)} / pose</p>}
+                                {currentReel && <p className="mt-3 text-xs text-muted">Bobine en cours · {formatEuros(currentReel.purchaseCents / 100)} à l’achat · {formatMetres(currentReel.remainingCm)} sur {formatMetres(currentReel.lengthCm)}</p>}
+                                {costPerPose !== null && <p className="mt-1 text-xs text-muted">Coût moyen d’achat · {formatEuros(costPerPose)} / pose de {formatMetres(poseCm)}</p>}
+                                {costPerPose === null && str.reelCost !== null && str.jobsPerReel && <p className="mt-3 text-xs text-muted">Coût estimé · {formatEuros(str.reelCost / str.jobsPerReel)} / pose</p>}
                                 <Button variant="outline" size="sm" className="mt-4 w-full gap-1.5" onClick={() => openReferenceModal(str, 'restock')}>
                                     <Plus className="h-4 w-4" aria-hidden="true" />
-                                    {remaining === null ? 'Enregistrer une bobine' : 'Ajouter une bobine'}
+                                    {remainingCm === null ? 'Enregistrer une bobine' : 'Ajouter une bobine'}
                                 </Button>
                                 {str.purchases.length > 0 && (
                                     <details className="mt-3 text-xs text-muted">
@@ -204,12 +212,15 @@ export function StockManager({ initialStrings }: { initialStrings: StringReferen
                                         <ul className="mt-2 space-y-1">
                                             {[...str.purchases].reverse().map((reel) => (
                                                 <li key={reel.id} className="flex flex-wrap items-center justify-between gap-x-2 border-b border-line py-1">
-                                                    <span>{new Date(reel.createdAt).toLocaleDateString('fr-FR', { timeZone: 'UTC' })} · {formatEuros(reel.purchaseCents / 100)} · {reel.remaining}/{reel.capacity} poses</span>
-                                                    {reel.remaining === reel.capacity && (
+                                                    <span>{new Date(reel.createdAt).toLocaleDateString('fr-FR', { timeZone: 'UTC' })} · {formatEuros(reel.purchaseCents / 100)} · {formatMetres(reel.remainingCm)} sur {formatMetres(reel.lengthCm)}</span>
+                                                    <span className="flex">
+                                                        <Button type="button" size="sm" variant="ghost" onClick={() => openReferenceModal(str, 'restock', reel)} className="text-xs">Corriger</Button>
+                                                    {reel.remainingCm === reel.lengthCm && (
                                                         <Button type="button" size="sm" variant="ghost" disabled={cancellingReelId !== null} onClick={() => handleCancelPurchase(str, reel)} className="text-xs text-red-700 dark:text-red-300">
                                                             {cancellingReelId === reel.id ? 'Annulation…' : 'Annuler l’achat'}
                                                         </Button>
                                                     )}
+                                                    </span>
                                                 </li>
                                             ))}
                                         </ul>
@@ -246,7 +257,7 @@ export function StockManager({ initialStrings }: { initialStrings: StringReferen
                     >
                         <div className="flex items-center justify-between border-b border-line bg-ink p-4 text-white dark:bg-surface-strong">
                             <h2 id="stock-modal-title" className="font-display text-2xl font-bold uppercase">
-                                {modal === 'restock' ? 'Ajouter une bobine' : editingString ? 'Modifier la référence' : 'Nouvelle référence'}
+                                {modal === 'restock' ? editingReel ? 'Corriger la bobine' : 'Ajouter une bobine' : editingString ? 'Modifier la référence' : 'Nouvelle référence'}
                             </h2>
                             <Button ref={closeButtonRef} aria-label="Fermer" variant="ghost" size="icon" className="text-white hover:bg-white/10 hover:text-white" onClick={() => setModal(null)}>
                                 <X className="w-5 h-5" />
@@ -257,15 +268,14 @@ export function StockManager({ initialStrings }: { initialStrings: StringReferen
                             <form onSubmit={onFormSubmit(handleSubmit)} className="space-y-4 p-4">
                                 <p className="text-sm font-semibold">{[editingString.brand, editingString.model, editingString.gauge].filter(Boolean).join(' ')}</p>
                                 <div className="grid grid-cols-2 gap-3">
-                                    <label className="space-y-1 text-sm"><span>Prix d’achat (€)</span><Input name="purchasePrice" inputMode="decimal" defaultValue={purchasePrice} required /></label>
-                                    <label className="space-y-1 text-sm"><span>Capacité en poses</span><Input name="capacity" type="number" min="1" max="1000" defaultValue={lastPurchase?.capacity ?? editingString.jobsPerReel ?? 19} required /></label>
+                                    <label className="space-y-1 text-sm"><span>Prix d’achat (€)</span><Input name="purchasePrice" inputMode="decimal" defaultValue={reelDefaults ? reelDefaults.purchaseCents / 100 : editingString.reelCost ?? ''} required /></label>
+                                    <label className="space-y-1 text-sm"><span>Longueur (m)</span><Input name="length" inputMode="decimal" defaultValue={reelDefaults ? reelDefaults.lengthCm / 100 : 200} required /></label>
                                 </div>
-                                {!editingString.purchases.length && (
-                                    <label className="block space-y-1 text-sm">
-                                        <span>Poses restantes si la bobine est entamée</span>
-                                        <Input name="remaining" type="number" min="0" max="1000" placeholder="Vide pour une bobine pleine" />
-                                    </label>
-                                )}
+                                <label className="block space-y-1 text-sm">
+                                    <span>{editingReel ? 'Longueur restante (m)' : 'Longueur restante si la bobine est entamée (m)'}</span>
+                                    <Input name="remainingLength" inputMode="decimal" defaultValue={editingReel ? editingReel.remainingCm / 100 : ''} required={Boolean(editingReel)} placeholder="Vide pour une bobine neuve" />
+                                </label>
+                                {editingReel && <p className="text-xs text-muted">Le coût des poses déjà faites ne change pas.</p>}
                                 {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
                                 <div className="flex justify-end gap-2">
                                     <Button type="button" variant="outline" onClick={() => setModal(null)}>Annuler</Button>
@@ -299,13 +309,18 @@ export function StockManager({ initialStrings }: { initialStrings: StringReferen
                                             className={inputStyles}
                                         >
                                             <option value="">Sélectionner...</option>
-                                            <option value="Monofilament">Monofilament</option>
-                                            <option value="Multifilament">Multifilament</option>
-                                            <option value="Boyau">Boyau</option>
-                                            <option value="Hybride">Hybride</option>
-                                            <option value="Synthétique">Synthétique</option>
+                                            {STRING_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
                                         </select>
                                     </div>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <label htmlFor="string-sport" className="text-sm font-semibold text-ink dark:text-white">Sport</label>
+                                    <select id="string-sport" name="sport" defaultValue={editingString?.sport ?? ''} className={inputStyles}>
+                                        <option value="">Tous les sports</option>
+                                        {SPORTS.map((sport) => <option key={sport} value={sport}>{sport}</option>)}
+                                    </select>
+                                    <p className="text-xs text-muted">Sert à estimer le nombre de poses restantes.</p>
                                 </div>
 
                                 <div className="space-y-2">
@@ -313,19 +328,15 @@ export function StockManager({ initialStrings }: { initialStrings: StringReferen
                                     <Input id="string-price" name="price" type="number" min="0.01" max="10000" step="0.01" defaultValue={editingString?.price} placeholder="25.00" required />
                                 </div>
 
-                                {editingString ? (
-                                    <>
-                                        <input type="hidden" name="reelCost" value={editingString.reelCost ?? ''} />
-                                        <input type="hidden" name="jobsPerReel" value={editingString.jobsPerReel ?? ''} />
-                                    </>
-                                ) : (
-                                    <>
-                                        <div className="grid grid-cols-2 gap-4">
-                                            <label className="space-y-2 text-sm">Prix d’achat première bobine (€)<Input name="reelCost" type="number" min="0" max="100000" step="0.01" /></label>
-                                            <label className="space-y-2 text-sm">Capacité en poses<Input name="jobsPerReel" type="number" min="1" max="1000" step="1" /></label>
+                                {!editingString && (
+                                    <fieldset className="space-y-3 border-t border-line pt-4">
+                                        <legend className="float-left mb-3 w-full text-sm font-semibold text-ink dark:text-white">Première bobine (facultatif)</legend>
+                                        <div className="clear-both grid grid-cols-3 gap-3">
+                                            <label className="space-y-1 text-xs">Prix d’achat (€)<Input name="purchasePrice" inputMode="decimal" /></label>
+                                            <label className="space-y-1 text-xs">Longueur (m)<Input name="length" inputMode="decimal" placeholder="200" /></label>
+                                            <label className="space-y-1 text-xs">Restante (m)<Input name="remainingLength" inputMode="decimal" placeholder="Neuve" /></label>
                                         </div>
-                                        <p className="text-xs text-muted">Pour démarrer le suivi avec une bobine pleine, renseignez son prix et sa capacité. Pour une bobine entamée, ajoutez-la après avoir créé la référence.</p>
-                                    </>
+                                    </fieldset>
                                 )}
                                 {error && <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300">{error}</div>}
 

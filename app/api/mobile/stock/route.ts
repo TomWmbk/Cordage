@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { requireRole } from '@/lib/auth'
-import { reelSelect, summarizeReels } from '@/lib/reel-stock'
+import { posesLeft, reelSelect, summarizeReels } from '@/lib/reel-stock'
+import { loadLengths } from '@/lib/reel-inventory'
+import { poseLength } from '@/lib/string-lengths'
 import { createStringReference } from '@/app/(atelier)/stock/actions'
 import { actionResponse, readJson, toFormData } from '@/lib/mobile-api'
 
@@ -14,53 +16,60 @@ export async function GET() {
         where: { userId },
         orderBy: [{ isInStock: 'desc' }, { brand: 'asc' }],
         select: {
-            id: true, brand: true, model: true, gauge: true, type: true, price: true, isInStock: true,
+            id: true, brand: true, model: true, sport: true, gauge: true, type: true, price: true, isInStock: true,
             reelCost: true, jobsPerReel: true, lowStockEmail: true,
             purchases: { select: reelSelect, orderBy: { id: 'desc' } },
-            _count: { select: { purchases: true } },
         },
     })
-    const used = await db.racketJob.groupBy({
-        by: ['stringReferenceId'],
-        where: { userId, stringSource: 'shop', isDone: true, createdAt: { gte: since } },
-        _count: { _all: true },
-    })
-    const usedCross = await db.racketJob.groupBy({
-        by: ['crossStringReferenceId'],
-        where: { userId, crossStringSource: 'shop', isDone: true, createdAt: { gte: since } },
-        _count: { _all: true },
-    })
-    const perWeek = new Map(used.map((row) => [row.stringReferenceId, row._count._all / 8]))
-    for (const row of usedCross) perWeek.set(row.crossStringReferenceId, (perWeek.get(row.crossStringReferenceId) ?? 0) + row._count._all / 8)
+    const recent = { userId, isDone: true, createdAt: { gte: since } }
+    const [lengths, mains, crosses] = await Promise.all([
+        loadLengths(db, userId),
+        db.racketJob.groupBy({ by: ['stringReferenceId'], where: { ...recent, reelCm: { not: null } }, _sum: { reelCm: true } }),
+        db.racketJob.groupBy({ by: ['crossStringReferenceId'], where: { ...recent, crossReelCm: { not: null } }, _sum: { crossReelCm: true } }),
+    ])
+    const cmPerWeek = new Map(mains.map((row) => [row.stringReferenceId, (row._sum.reelCm ?? 0) / 8]))
+    for (const row of crosses) cmPerWeek.set(row.crossStringReferenceId, (cmPerWeek.get(row.crossStringReferenceId) ?? 0) + (row._sum.crossReelCm ?? 0) / 8)
 
     return NextResponse.json({
         ok: true,
         data: references.map((reference) => {
-            const { remaining, averageCost } = summarizeReels(reference.purchases)
-            const capacity = reference.purchases.filter((reel) => reel.remaining > 0).reduce((sum, reel) => sum + reel.capacity, 0)
+            const poseCm = poseLength(lengths, reference.sport)
+            const { remainingCm, poses, costPerPose } = summarizeReels(reference.purchases, poseCm)
+            const openReels = reference.purchases.filter((reel) => reel.remainingCm > 0)
             return {
                 id: reference.id,
                 name: [reference.brand, reference.model, reference.gauge].filter(Boolean).join(' '),
                 brand: reference.brand,
                 model: reference.model,
                 gauge: reference.gauge,
+                sport: reference.sport,
                 reelCost: reference.reelCost,
                 jobsPerReel: reference.jobsPerReel,
                 lowStockEmail: reference.lowStockEmail,
-                reels: reference.purchases.map((reel) => ({ ...reel, createdAt: reel.createdAt.toISOString() })),
+                reels: reference.purchases.map((reel) => ({
+                    ...reel,
+                    createdAt: reel.createdAt.toISOString(),
+                    // Lus par les versions 0.2 de l'app Android.
+                    capacity: Math.floor(reel.lengthCm / poseCm),
+                    remaining: Math.floor(reel.remainingCm / poseCm),
+                })),
                 type: reference.type,
                 price: reference.price,
                 isInStock: reference.isInStock,
-                remaining,
-                capacity,
-                costPerJob: averageCost,
-                jobsPerWeek: perWeek.get(reference.id) ?? 0,
+                poseCm,
+                remainingCm,
+                lengthCm: openReels.reduce((sum, reel) => sum + reel.lengthCm, 0),
+                remaining: poses,
+                capacity: posesLeft(openReels.map((reel) => ({ remainingCm: reel.lengthCm })), poseCm),
+                costPerJob: costPerPose,
+                jobsPerWeek: (cmPerWeek.get(reference.id) ?? 0) / poseCm,
             }
         }),
     })
 }
 
-// Corps : { brand, model, gauge?, type?, price, reelCost?, jobsPerReel?, isInStock?, lowStockEmail? }
+// Corps : { brand, model, sport?, gauge?, type?, price, isInStock?, lowStockEmail? } et, pour créer la
+// première bobine, { purchasePrice, length, remainingLength? } en mètres
 export async function POST(request: Request) {
     return actionResponse(await createStringReference(toFormData(await readJson(request))))
 }

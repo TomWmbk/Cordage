@@ -148,6 +148,7 @@ export async function acceptStringingRequest(requestId: number) {
             if (!pending) throw new ActionError('Demande introuvable ou déjà traitée')
 
             const priced = await pricedJob(transaction, stringer.id, stringer.laborPrice, {
+                sport: SPORTS.find((sport) => sport === pending.sport) ?? 'Tennis',
                 stringSource: pending.stringSource === 'player' ? 'player' : 'shop',
                 stringId: pending.stringReferenceId,
                 playerStringName: pending.playerStringName,
@@ -157,6 +158,7 @@ export async function acceptStringingRequest(requestId: number) {
                 data: {
                     userId: stringer.id,
                     customerId: pending.customerId,
+                    sport: pending.sport,
                     tension: pending.tension,
                     racketBrand: pending.racketBrand,
                     racketModel: pending.racketModel,

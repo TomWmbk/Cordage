@@ -5,7 +5,7 @@ import { Trash2 } from 'lucide-react'
 
 export function DeleteJobButton({ jobId, onError }: { jobId: number; onError: (message: string) => void }) {
     const handleDelete = async () => {
-        if (!confirm('Voulez-vous vraiment supprimer ce cordage ?')) return
+        if (!confirm('Supprimer cette pose ? Elle disparaît de l’historique, des stats et du solde du client. Si elle était faite, son cordage revient en stock.')) return
         onError('')
         try {
             const result = await deleteJob(jobId)

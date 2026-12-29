@@ -15,7 +15,9 @@ import fr.cordage.app.data.Customer
 import fr.cordage.app.data.CustomerDetail
 import fr.cordage.app.data.HistoryJob
 import fr.cordage.app.data.Job
-import fr.cordage.app.data.MonthStat
+import fr.cordage.app.data.TimePoint
+import fr.cordage.app.data.StateCount
+import fr.cordage.app.data.SportLengths
 import fr.cordage.app.data.Overview
 import fr.cordage.app.data.Invite
 import fr.cordage.app.data.LinkRequest
@@ -61,6 +63,7 @@ class ScreenshotTest {
             stringSource = "shop", stringId = 1, crossStringSource = if (hybrid) "player" else null, crossPlayerStringName = if (hybrid) "Boyau naturel" else null,
             price = price, receivedCents = if (paid) (price * 100).toInt() else 0, dueCents = if (paid) 0 else (price * 100).toInt(),
             isDone = done, isPaid = paid, isReturned = returned, createdAt = now,
+            readyMessage = "Bonjour $name",
         )
 
     private val jobs = listOf(
@@ -77,16 +80,18 @@ class ScreenshotTest {
         Customer(4, "Hugo", "Leroy", null, "Squash", "13", 0, 1, "2026-08-20T10:00:00.000Z", "Tecnifibre", null, 1, "shop"),
     )
     private val overview = Overview(
-        UserInfo("atelier", "atelier@exemple.fr", 12.0, "atelier#4821"), 2, listOf("Babolat", "Head", "Wilson", "Yonex"), jobs, customers,
-        listOf(StringOption(1, "Luxilon Alu Power 1.25", 10.0, 7), StringOption(2, "Yonex BG80", 6.0, 2), StringOption(3, "Babolat RPM Blast", 9.0, 14)),
+        UserInfo("atelier", "atelier@exemple.fr", 12.0, "atelier#4821"), 2,
+        mapOf("Tennis" to SportLengths(1200, 650, 550), "Badminton" to SportLengths(1000, 500, 500), "Squash" to SportLengths(1000, 500, 500)),
+        listOf("Babolat", "Head", "Wilson", "Yonex"), jobs, customers,
+        listOf(StringOption(1, "Luxilon Alu Power 1.25", 10.0, 7, 8400), StringOption(2, "Yonex BG80", 6.0, 2, 2350), StringOption(3, "Babolat RPM Blast", 9.0, 14, 16800)),
     )
 
     private val stock = listOf(
-        Reel(1, "Luxilon Alu Power 1.25", "Luxilon", "Alu Power", "1.25", "Monofilament", 10.0, isInStock = true, remaining = 7, capacity = 18, costPerJob = 4.2, jobsPerWeek = 2.5,
-            reels = listOf(ReelPurchase(1, 7500, 18, 7, "2026-10-02T10:00:00.000Z"))),
-        Reel(2, "Yonex BG80", "Yonex", "BG80", null, "Multifilament", 6.0, isInStock = true, remaining = 2, capacity = 20, costPerJob = 1.6, jobsPerWeek = 1.0),
-        Reel(3, "Babolat RPM Blast", "Babolat", "RPM Blast", "1.25", "Monofilament", 9.0, isInStock = true, remaining = 14, capacity = 18, costPerJob = 3.9, jobsPerWeek = 0.8),
-        Reel(4, "Tecnifibre X-One", "Tecnifibre", "X-One", null, "Multifilament", 12.0, isInStock = false, remaining = null, capacity = 0, jobsPerWeek = 0.0),
+        Reel(1, "Luxilon Alu Power 1.25", "Luxilon", "Alu Power", "Tennis", "1.25", "Monofilament", 10.0, isInStock = true, remaining = 7, poseCm = 1200, remainingCm = 8450, lengthCm = 20000, costPerJob = 4.2, jobsPerWeek = 2.5,
+            reels = listOf(ReelPurchase(1, 7500, 20000, 8450, "2026-10-02T10:00:00.000Z"))),
+        Reel(2, "Yonex BG80", "Yonex", "BG80", "Badminton", null, "Multifilament", 6.0, isInStock = true, remaining = 2, poseCm = 1000, remainingCm = 2350, lengthCm = 20000, costPerJob = 1.6, jobsPerWeek = 1.0),
+        Reel(3, "Babolat RPM Blast", "Babolat", "RPM Blast", "Tennis", "1.25", "Monofilament", 9.0, isInStock = true, remaining = 14, poseCm = 1200, remainingCm = 16800, lengthCm = 20000, costPerJob = 3.9, jobsPerWeek = 0.8),
+        Reel(4, "Tecnifibre X-One", "Tecnifibre", "X-One", null, null, "Multifilament", 12.0, isInStock = false, jobsPerWeek = 0.0),
     )
 
     private fun vm(): AppViewModel {
@@ -97,9 +102,10 @@ class ScreenshotTest {
             it.overview = overview
             it.stock = stock
             it.stats = Stats(
-                year = 2026, years = listOf(2026, 2025), total = 210, revenue = 4280.0, costs = 1310.0, volume = 196, outstanding = 142.0, returnedUnpaid = 61.0,
+                years = listOf(2026, 2025), total = 210, revenue = 4280.0, costs = 1310.0, volume = 196, debt = 79.0, upcoming = 142.0,
                 margin = 2970.0, average = 21.8, customers = 74,
-                months = listOf(9, 12, 15, 18, 22, 25, 14, 8, 21, 19, 17, 16).mapIndexed { i, v -> MonthStat(i + 1, v, v * 21.8) },
+                states = listOf(StateCount("todo", 4), StateCount("ready-unpaid", 5), StateCount("ready-paid", 2), StateCount("returned-unpaid", 3), StateCount("closed", 196)),
+                timeline = listOf(9, 12, 15, 18, 22, 25, 14, 8, 21, 19, 17, 16).mapIndexed { i, v -> TimePoint(listOf("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")[i] + " 26", v, v * 21.8) },
                 reels = listOf(ReelStat("Luxilon Alu Power", 58, 1276.0, 240.0, 0), ReelStat("RPM Blast", 41, 861.0, 160.0, 0), ReelStat("Yonex BG80", 36, 648.0, 58.0, 0)),
                 sports = listOf(SportStat("Tennis", 128, 3, 4, 119, 2, 61.0), SportStat("Badminton", 61, 1, 2, 57, 1, 18.0), SportStat("Squash", 21, 0, 1, 20, 0, 0.0)),
                 week = listOf(31, 28, 22, 18, 41, 52, 18),
@@ -142,7 +148,7 @@ class ScreenshotTest {
     @Test fun clients() = shot("clients") { ClientsScreen(it) {} }
     @Test fun fiche() = shot("fiche-client") { ClientDetailScreen(it, customers[0], {}, {}, {}, {}) }
     @Test fun stock() = shot("stock") { StockScreen(it) }
-    @Test fun stats() = shot("stats", night = true) { StatsScreen(it) }
+    @Test fun stats() = shot("stats", night = true) { StatsScreen(it) {} }
     @Test fun reglages() = shot("reglages") { SettingsScreen(it) {} }
     @Test fun login() = shot("connexion") { LoginScreen(it) }
 }

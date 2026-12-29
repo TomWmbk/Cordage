@@ -18,7 +18,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-class SessionExpired : Exception("Session expirée, reconnecte-toi.")
+class SessionExpired : Exception("Session expirée, reconnectez-vous.")
 class ApiError(message: String) : Exception(message)
 
 class Session(context: Context) {
@@ -55,11 +55,11 @@ class Api(private val session: Session) {
         val response = try {
             client.newCall(builder.build()).execute()
         } catch (e: IOException) {
-            throw ApiError("Serveur injoignable. Vérifie la connexion.")
+            throw ApiError("Serveur injoignable. Vérifiez la connexion.")
         }
         response.use {
             if (it.code in 300..399 || it.code == 401 && path != "/api/mobile/login") throw SessionExpired()
-            if (it.code == 404) throw ApiError("Ce site n'a pas encore l'API mobile : déploie la dernière version.")
+            if (it.code == 404) throw ApiError("Ce site n'a pas encore l'API mobile : déployez la dernière version.")
             val text = it.body?.string().orEmpty()
             val root = runCatching { json.parseToJsonElement(text) as JsonObject }.getOrNull()
                 ?: throw ApiError("Réponse inattendue du serveur (${it.code})")
@@ -100,11 +100,12 @@ class Api(private val session: Session) {
     suspend fun stock(): List<Reel> = get("/api/mobile/stock")
     suspend fun requests(): Requests = get("/api/mobile/requests")
 
-    suspend fun stats(year: Int, sport: String?, string: String?): Stats {
+    suspend fun stats(filter: StatsFilter): Stats {
         val query = listOfNotNull(
-            "year=" + if (year == 0) "all" else year.toString(),
-            sport?.let { "sport=$it" },
-            string?.let { "string=$it" },
+            "period=${filter.period}",
+            filter.sport?.let { "sport=$it" },
+            filter.string?.let { "string=$it" },
+            filter.state?.let { "state=$it" },
         ).joinToString("&")
         return get("/api/mobile/stats?$query")
     }
@@ -173,12 +174,21 @@ class Api(private val session: Session) {
         call("POST", "/api/mobile/stock/$referenceId", json.encodeToString(ReelInput.serializer(), input))
     }
 
+    suspend fun updateReel(referenceId: Int, reelId: Int, input: ReelInput) {
+        call("PUT", "/api/mobile/stock/$referenceId/reels/$reelId", json.encodeToString(ReelInput.serializer(), input))
+    }
+
     suspend fun cancelReel(referenceId: Int, reelId: Int) {
         call("DELETE", "/api/mobile/stock/$referenceId/reels/$reelId")
     }
 
     suspend fun setLaborPrice(price: Double) {
         call("PATCH", "/api/mobile/settings", obj("laborPrice" to price))
+    }
+
+    // Clés : Tennis_full, Tennis_mains, Tennis_crosses… en mètres.
+    suspend fun setLengths(metres: Map<String, String>) {
+        call("PUT", "/api/mobile/settings", obj(*metres.toList().toTypedArray()))
     }
 
     suspend fun updateProfile(username: String, email: String?) {
@@ -197,7 +207,7 @@ class Api(private val session: Session) {
     suspend fun exportCsv(): String = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(session.server.trimEnd('/') + "/api/mobile/export")
         session.cookie?.let { request.header("Cookie", it) }
-        val response = try { client.newCall(request.build()).execute() } catch (e: IOException) { throw ApiError("Serveur injoignable. Vérifie la connexion.") }
+        val response = try { client.newCall(request.build()).execute() } catch (e: IOException) { throw ApiError("Serveur injoignable. Vérifiez la connexion.") }
         response.use {
             if (it.code in 300..399 || it.code == 401) throw SessionExpired()
             if (!it.isSuccessful) throw ApiError("Export impossible (${it.code})")

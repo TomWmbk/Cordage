@@ -5,7 +5,6 @@ import {
     calculateJobPrice,
     canToggleJobStatus,
     destinationForRole,
-    getJobStatusWhere,
     isJobStatusField,
     loginLookups,
     parseJobInput,
@@ -13,7 +12,6 @@ import {
     parseProfileSettingsInput,
     parseRegistrationInput,
     parseStringReferenceInput,
-    revenueForJob,
 } from '../lib/domain.ts'
 
 function formData(values: Record<string, string>): FormData {
@@ -201,27 +199,13 @@ test('racket model is trimmed and oversized models are rejected', () => {
     assert.equal(parseJobInput(formData({...values,racketModel:'a'.repeat(121)})).ok,false)
 })
 
-test('reel costs require a complete pair and a positive integer yield', () => {
-    const values = {brand:'Yonex',model:'BG65',price:'8',reelCost:'100',jobsPerReel:'20'}
-    const result = parseStringReferenceInput(formData(values))
-    assert.equal(result.ok && result.data.reelCost,100)
-    assert.equal(result.ok && result.data.jobsPerReel,20)
-    assert.equal(parseStringReferenceInput(formData({...values,jobsPerReel:''})).ok,false)
-    assert.equal(parseStringReferenceInput(formData({...values,jobsPerReel:'0'})).ok,false)
-    assert.equal(parseStringReferenceInput(formData({...values,jobsPerReel:'2.5'})).ok,false)
-})
-
-test('revenue counts paid sales at their full price', () => {
-    assert.equal(revenueForJob({ price: 25, cost: 8, isPaid: true }), 25)
-    assert.equal(revenueForJob({ price: 25, cost: 8, isPaid: false }), 0)
-})
-
-test('returned unpaid status targets completed returned jobs that still need payment', () => {
-    assert.deepEqual(getJobStatusWhere('returned-unpaid'), {
-        isDone: true,
-        isReturned: true,
-        isPaid: false,
-    })
+test('a string reference keeps a known sport and refuses the others', () => {
+    const values = { brand: 'Yonex', model: 'BG65', price: '8' }
+    const badminton = parseStringReferenceInput(formData({ ...values, sport: 'Badminton' }))
+    assert.equal(badminton.ok && badminton.data.sport, 'Badminton')
+    const any = parseStringReferenceInput(formData({ ...values, sport: '' }))
+    assert.equal(any.ok && any.data.sport, null)
+    assert.equal(parseStringReferenceInput(formData({ ...values, sport: 'Padel' })).ok, false)
 })
 
 test('atelier pricing adds labor and string while player reel pricing charges labor only', () => {

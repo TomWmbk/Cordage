@@ -1,27 +1,33 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parseCents, paymentForJob, customerBalance, customerBalances } from '../lib/customer-balance.ts'
-import { summarizeReels, stockLevel, parseReelPurchase } from '../lib/reel-stock.ts'
+import { summarizeReels, stockLevel, parseReelInput } from '../lib/reel-stock.ts'
 
-test('une bobine entamée peut démarrer avec son solde réel, capacité 19 et coût complet', () => {
+test('une bobine se saisit en mètres, neuve ou entamée', () => {
     const data = new FormData()
     data.set('purchasePrice', '57,50')
-    data.set('capacity', '19')
-    data.set('remaining', '8')
-    assert.deepEqual(parseReelPurchase(data, true), { purchaseCents: 5750, capacity: 19, remaining: 8 })
-    assert.deepEqual(parseReelPurchase(data, false), { purchaseCents: 5750, capacity: 19, remaining: 19 })
-    data.set('remaining', '20')
-    assert.equal(parseReelPurchase(data, true), null)
+    data.set('length', '200')
+    assert.deepEqual(parseReelInput(data), { purchaseCents: 5750, lengthCm: 20_000, remainingCm: 20_000 })
+    data.set('remainingLength', '81,5')
+    assert.deepEqual(parseReelInput(data), { purchaseCents: 5750, lengthCm: 20_000, remainingCm: 8_150 })
+    data.set('remainingLength', '0')
+    assert.equal(parseReelInput(data)?.remainingCm, 0)
+    data.set('remainingLength', '201')
+    assert.equal(parseReelInput(data), null)
+    data.set('remainingLength', '')
+    data.set('length', '')
+    assert.equal(parseReelInput(data), null)
 })
 
-test('le réapprovisionnement cumule le stock et pondère le coût par capacité', () => {
+test('le stock cumule les mètres, sans raccorder deux fins de bobine', () => {
     const summary = summarizeReels([
-        { capacity: 19, remaining: 3, purchaseCents: 5700 },
-        { capacity: 20, remaining: 20, purchaseCents: 9900 },
-    ])
-    assert.equal(summary.remaining, 23)
-    assert.equal(summary.averageCost, 156 / 39)
-    assert.equal(summarizeReels([]).remaining, null)
+        { lengthCm: 20_000, remainingCm: 800, purchaseCents: 6000 },
+        { lengthCm: 10_000, remainingCm: 2_900, purchaseCents: 3000 },
+    ], 1_000)
+    assert.equal(summary.remainingCm, 3_700)
+    assert.equal(summary.poses, 2)
+    assert.equal(summary.costPerPose, 3)
+    assert.equal(summarizeReels([], 1_000).remainingCm, null)
 })
 
 test('le niveau passe au rouge sous cinq poses et au vert dès treize', () => {

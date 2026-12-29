@@ -1,7 +1,10 @@
 import { availableStringReference } from '@/lib/reel-stock'
+import { loadLengths } from '@/lib/reel-inventory'
+import { getReportJobs } from '@/lib/report-jobs'
+import { smallestCut } from '@/lib/string-lengths'
 import { db as prisma } from '@/lib/db'
 import { NewJobForm, type EditableJob } from '@/components/new-job-form'
-import { JobRow } from '@/components/job-row'
+import { ActiveJobs } from '@/components/active-jobs'
 import { pageStyles } from '@/lib/styles'
 import { requireRole } from '@/lib/auth'
 import { getRacketBrands } from '@/lib/racket-brands'
@@ -30,25 +33,27 @@ export default async function DashboardPage({
                 { isReturned: false }
             ]
         },
-        include: { customer: { select: { id: true, firstName: true, lastName: true, phone: true, sport: true } } },
+        include: { customer: { select: { id: true, firstName: true, lastName: true, phone: true } } },
         orderBy: {
             createdAt: 'desc'
         }
     })
 
-    const [pendingStringing, pendingLinks] = await Promise.all([
+    const [jobs, lengths, pendingStringing, pendingLinks] = await Promise.all([
+        getReportJobs(userId),
+        loadLengths(prisma, userId),
         prisma.stringingRequest.count({ where: { stringerId: userId, status: 'pending' } }),
         prisma.linkRequest.count({ where: { stringerId: userId, initiatedBy: 'player' } }),
     ])
     const pendingRequests = pendingStringing + pendingLinks
 
     const jobToEdit = Number.isSafeInteger(editId) && editId > 0
-        ? await prisma.racketJob.findFirst({ where: { id: editId, userId }, include: { customer: { select: { id: true, firstName: true, lastName: true, phone: true, sport: true } } } })
+        ? await prisma.racketJob.findFirst({ where: { id: editId, userId }, include: { customer: { select: { id: true, firstName: true, lastName: true, phone: true } } } })
         : null
 
     // Une pose modifiée garde son cordage dans la liste, même s'il n'est plus en stock.
     const stringReferences = await prisma.stringReference.findMany({
-        where: { userId, OR: [availableStringReference, { id: { in: [jobToEdit?.stringReferenceId ?? -1, jobToEdit?.crossStringReferenceId ?? -1] } }] },
+        where: { userId, OR: [availableStringReference(smallestCut(lengths)), { id: { in: [jobToEdit?.stringReferenceId ?? -1, jobToEdit?.crossStringReferenceId ?? -1] } }] },
         orderBy: { brand: 'asc' },
         select: {
             id: true,
@@ -56,6 +61,7 @@ export default async function DashboardPage({
             model: true,
             gauge: true,
             price: true,
+            purchases: { select: { remainingCm: true } },
         },
     })
 
@@ -77,41 +83,16 @@ export default async function DashboardPage({
 
             {/* New Job Section */}
             <section className="motion-enter-delayed mb-14">
-                <NewJobForm brands={brands} key={editingJob?.id ?? 'new'} stringReferences={stringReferences} laborPrice={laborPrice} editingJob={editingJob} />
+                <NewJobForm brands={brands} key={editingJob?.id ?? 'new'} stringReferences={stringReferences} lengths={lengths} laborPrice={laborPrice} editingJob={editingJob} />
             </section>
 
-            {/* Active Jobs Section */}
-            <section>
-                <div className={pageStyles.sectionHeader}>
-                    <h2 className={pageStyles.sectionTitle}>Raquettes en cours</h2>
-                    <span className={pageStyles.countBadge}>
-                        {activeJobs.length}
-                    </span>
-                </div>
-
-                <div className="space-y-4">
-                    {activeJobs.length === 0 ? (
-                        <div className={pageStyles.emptyState}>
-                            <p className="font-display text-2xl font-bold uppercase text-ink dark:text-white">Plan de travail dégagé</p>
-                            <p className="mt-2">La prochaine raquette apparaîtra ici.</p>
-                        </div>
-                    ) : (
-                        activeJobs.map((job) => (
-                            <JobRow key={job.id} job={{
-                                ...job,
-                                createdAt: job.createdAt.toISOString()
-                            }} />
-                        ))
-                    )}
-                </div>
-            </section>
-
+            <ActiveJobs jobs={jobs} activeJobs={activeJobs.map((job) => ({ ...job, createdAt: job.createdAt.toISOString() }))} />
         </main>
     )
 }
 
 function toEditableJob(
-    job: { id: number; tension: string; racketBrand: string; racketModel: string | null; price: number; isPaid: boolean; isReturned: boolean; receivedCents: number | null; creditAppliedCents: number; stringName: string | null; stringSource: string; stringReferenceId: number | null; crossStringSource: string | null; crossStringReferenceId: number | null; crossStringName: string | null; customer: { id: number; firstName: string; lastName: string | null; phone: string | null; sport: string } },
+    job: { id: number; sport: string; tension: string; racketBrand: string; racketModel: string | null; price: number; isPaid: boolean; isReturned: boolean; receivedCents: number | null; creditAppliedCents: number; stringName: string | null; stringSource: string; stringReferenceId: number | null; crossStringSource: string | null; crossStringReferenceId: number | null; crossStringName: string | null; customer: { id: number; firstName: string; lastName: string | null; phone: string | null } },
     stringReferences: { id: number; brand: string; model: string; gauge: string | null; price: number }[],
     laborPrice: number,
 ): EditableJob {
@@ -138,7 +119,7 @@ function toEditableJob(
         customerId: job.customer.id,
         firstName: job.customer.firstName,
         lastName: job.customer.lastName,
-        sport: job.customer.sport,
+        sport: job.sport,
         racketBrand: job.racketBrand,
         racketModel: job.racketModel,
         tension: job.tension,

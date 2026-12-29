@@ -9,9 +9,18 @@ import Link from 'next/link'
 import { DeleteJobButton } from '@/components/delete-job-button'
 import { cn, onFormSubmit } from '../lib/utils'
 import { canToggleJobStatus, customerDisplayName, formatEuros, jobStringLabel, whatsappLink, type JobStatusField } from '@/lib/domain'
-import { racketReadyEmail } from '@/lib/notifications'
+import { racketReadyMessage } from '@/lib/notifications'
+import { JOB_STATE_LABELS, jobState, type JobState } from '@/lib/activity-stats'
 import { useSession } from 'next-auth/react'
 import { useState, useTransition } from 'react'
+
+const STATE_STYLES: Record<JobState, { dot: string; text: string }> = {
+    'todo': { dot: 'status-dot--todo', text: 'text-clay' },
+    'ready-unpaid': { dot: 'status-dot--ready', text: 'text-acid' },
+    'ready-paid': { dot: 'status-dot--ready', text: 'text-acid' },
+    'returned-unpaid': { dot: 'status-dot--returned', text: 'text-greenset' },
+    'closed': { dot: 'status-dot--done', text: 'text-muted' },
+}
 
 interface JobRowProps {
     job: {
@@ -21,8 +30,8 @@ interface JobRowProps {
             firstName: string
             lastName: string | null
             phone?: string | null
-            sport: string
         }
+        sport: string
         tension: string
         racketBrand: string
         racketModel: string | null
@@ -48,16 +57,15 @@ export function JobRow({ job }: JobRowProps) {
     const payment = paymentForJob(job)
     const { data: session } = useSession()
     const readyLink = job.isDone && !job.isReturned && job.customer.phone
-        ? whatsappLink(job.customer.phone, racketReadyEmail({
+        ? whatsappLink(job.customer.phone, racketReadyMessage({
             ...job,
-            price: payment.dueCents / 100,
+            dueCents: payment.dueCents,
             customerFirstName: job.customer.firstName,
             atelierName: session?.user?.name ?? 'Votre cordeur',
-            canReply: false,
-        }).text)
+        }))
         : null
-    const status = !job.isDone ? 'todo' : !job.isReturned ? 'ready' : job.isPaid ? 'done' : 'returned'
-    const statusLabel = { todo: 'À corder', ready: 'Prête à rendre', returned: 'Rendue, à encaisser', done: 'Terminée' }[status]
+    const state = jobState(job)
+    const statusLabel = JOB_STATE_LABELS[state].one
 
     const canToggleDone = canToggleJobStatus(job, 'isDone')
     const canToggleReturned = canToggleJobStatus(job, 'isReturned')
@@ -100,8 +108,8 @@ export function JobRow({ job }: JobRowProps) {
             {/* Left: Info */}
             <div className="flex w-full min-w-0 items-start gap-3 md:w-auto md:items-center md:gap-4">
                 <div className="flex h-14 w-14 shrink-0 items-center justify-center" title={statusLabel}>
-                    <span className={cn('status-dot', `status-dot--${status}`)}>
-                        {status === 'done' && <CheckCircle2 className="h-5 w-5" aria-hidden="true" />}
+                    <span className={cn('status-dot', STATE_STYLES[state].dot)}>
+                        {state === 'closed' && <CheckCircle2 className="h-5 w-5" aria-hidden="true" />}
                     </span>
                     <span className="sr-only">{statusLabel}</span>
                 </div>
@@ -124,13 +132,13 @@ export function JobRow({ job }: JobRowProps) {
                         <DeleteJobButton jobId={job.id} onError={setError} />
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-                        <span className="font-bold uppercase tracking-wide text-ink dark:text-stone-200">{job.customer.sport}</span>
+                        <span className="font-bold uppercase tracking-wide text-ink dark:text-stone-200">{job.sport}</span>
                         <span>•</span>
                         <span>{job.tension} kg</span>
                         <span>•</span>
                         <span>Raquette {job.racketBrand} {job.racketModel}</span>
                         <span>•</span>
-                        <span>{job.price} €</span>
+                        <span>{formatEuros(job.price)}</span>
                         <span>•</span>
                         <span className="inline-flex items-center gap-1">
                             {job.stringSource === 'player'
@@ -151,16 +159,13 @@ export function JobRow({ job }: JobRowProps) {
                             })()}
                         </span>
                     </div>
-                    <p className={cn('mt-2 text-xs font-bold', {
-                        todo: 'text-clay',
-                        ready: 'text-acid',
-                        returned: 'text-greenset',
-                        done: 'text-muted',
-                    }[status])}>{statusLabel}</p>
+                    <p className={cn('mt-2 text-xs font-bold', STATE_STYLES[state].text)}>{statusLabel}</p>
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
                         {payment.creditCents > 0 && <span>Crédit utilisé {formatEuros(payment.creditCents / 100)}</span>}
                         {payment.receivedCents > 0 && <span>Reçu {formatEuros(payment.receivedCents / 100)}</span>}
-                        {payment.dueCents > 0 && <span>Reste à régler {formatEuros(payment.dueCents / 100)}</span>}
+                        {payment.dueCents > 0 && (job.isReturned
+                            ? <span className="font-bold text-red-700 dark:text-red-300">Solde {formatEuros(-payment.dueCents / 100)}</span>
+                            : <span>Reste à régler {formatEuros(payment.dueCents / 100)}</span>)}
                         <button type="button" aria-expanded={paymentOpen} onClick={() => setPaymentOpen(!paymentOpen)} className="font-semibold text-ink underline underline-offset-4 dark:text-white">
                             {paymentOpen ? 'Fermer' : payment.receivedCents > 0 ? 'Corriger le montant reçu' : 'Saisir le montant reçu'}
                         </button>

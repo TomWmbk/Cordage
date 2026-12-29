@@ -49,6 +49,7 @@ model User {
   role      String   @default("stringer") // "stringer" or "player"
   laborPrice Float   @default(10)
   racketBrands RacketBrand[]
+  stringingLengths StringingLength[]
   createdAt DateTime @default(now())
   
   // Multi-tenant relations
@@ -73,6 +74,8 @@ model RacketJob {
   customerId     Int
   customer       Customer  @relation(fields: [customerId], references: [id])
   
+  // Sport de la pose : un même client peut jouer à plusieurs sports.
+  sport          String    @default("Tennis")
   tension        String
   racketBrand    String    @default("Non renseignée")
   racketModel    String?
@@ -90,6 +93,7 @@ model RacketJob {
   creditAppliedCents Int @default(0)
   reelPurchaseId Int?
   reelPurchase ReelPurchase? @relation("JobReel", fields: [reelPurchaseId], references: [id], onDelete: Restrict)
+  reelCm Int? // Longueur prise sur la bobine, à rendre si la pose est annulée
   
   cost       Float   @default(0) // Cost of the string/materials
   stringName String? // Name of the string used (snapshot)
@@ -101,6 +105,7 @@ model RacketJob {
   crossStringName String?
   crossReelPurchaseId Int?
   crossReelPurchase ReelPurchase? @relation("JobCrossReel", fields: [crossReelPurchaseId], references: [id], onDelete: Restrict)
+  crossReelCm Int?
 
   @@index([userId])
   @@index([customerId])
@@ -115,8 +120,10 @@ model StringReference {
   
   brand     String
   model     String
+  sport     String?  // null : tous les sports
   gauge     String?  // e.g. "1.25"
   price     Float    // Selling price
+  // Ancienne estimation du coût, gardée pour les références sans bobine suivie.
   reelCost Float?
   jobsPerReel Int?
   type      String?  // "Monofilament", etc.
@@ -136,13 +143,25 @@ model ReelPurchase {
   stringReferenceId Int
   stringReference StringReference @relation(fields: [stringReferenceId], references: [id], onDelete: Restrict)
   purchaseCents Int
-  capacity Int
-  remaining Int
+  lengthCm Int
+  remainingCm Int
   createdAt DateTime @default(now())
   jobs RacketJob[] @relation("JobReel")
   crossJobs RacketJob[] @relation("JobCrossReel")
 
   @@index([stringReferenceId, id])
+}
+
+// Cordage consommé par pose et par sport. Sans ligne, DEFAULT_LENGTHS s'applique.
+model StringingLength {
+  userId Int
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sport String
+  fullCm Int
+  mainsCm Int
+  crossesCm Int
+
+  @@id([userId, sport])
 }
 
 model RacketBrand {

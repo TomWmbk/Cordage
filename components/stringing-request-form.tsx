@@ -8,6 +8,7 @@ import { Button } from '@/components/button'
 import { Card, CardContent } from '@/components/card'
 import { Input } from '@/components/input'
 import { SPORTS, calculateJobPrice, formatEuros } from '@/lib/domain'
+import { cutsFor, type LengthsBySport } from '@/lib/string-lengths'
 import { inputStyles } from '@/lib/styles'
 import { cn, onFormSubmit } from '@/lib/utils'
 
@@ -15,7 +16,8 @@ type Stringer = {
     id: number
     name: string
     laborPrice: number
-    strings: { id: number; brand: string; model: string; gauge: string | null; price: number }[]
+    strings: { id: number; brand: string; model: string; gauge: string | null; price: number; longestCm: number | null }[]
+    lengths: LengthsBySport
     brands: string[]
     sport: string
     defaultTension: string | null
@@ -29,11 +31,14 @@ export function StringingRequestForm({ stringers }: { stringers: Stringer[] }) {
     const [stringerId, setStringerId] = useState(stringers[0].id)
     const [stringSource, setStringSource] = useState<'shop' | 'player'>('player')
     const [stringId, setStringId] = useState('')
+    const [sport, setSport] = useState(stringers[0].sport)
     const [error, setError] = useState('')
     const [pending, setPending] = useState(false)
 
     const stringer = stringers.find((candidate) => candidate.id === stringerId) ?? stringers[0]
-    const selectedString = stringer.strings.find((reference) => reference.id.toString() === stringId)
+    const { fullCm } = cutsFor(stringer.lengths, sport, false)
+    const strings = stringer.strings.filter(({ longestCm }) => longestCm === null || longestCm >= fullCm)
+    const selectedString = strings.find((reference) => reference.id.toString() === stringId)
     const estimate = calculateJobPrice({ laborPrice: stringer.laborPrice, stringPrice: selectedString?.price ?? null, stringSource, discount: 0 })
 
     const handleSubmit = async (formData: FormData) => {
@@ -60,7 +65,7 @@ export function StringingRequestForm({ stringers }: { stringers: Stringer[] }) {
                     {stringers.length > 1 ? (
                         <div className="md:col-span-2">
                             <label htmlFor="request-stringer" className={labelStyle}>Cordeur</label>
-                            <select id="request-stringer" name="stringerId" value={stringerId} onChange={(event) => { setStringerId(Number(event.target.value)); setStringId(''); setStringSource('player') }} className={inputStyles}>
+                            <select id="request-stringer" name="stringerId" value={stringerId} onChange={(event) => { const id = Number(event.target.value); setStringerId(id); setSport(stringers.find((candidate) => candidate.id === id)?.sport ?? sport); setStringId(''); setStringSource('player') }} className={inputStyles}>
                                 {stringers.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
                             </select>
                         </div>
@@ -78,11 +83,11 @@ export function StringingRequestForm({ stringers }: { stringers: Stringer[] }) {
                                     <span><strong className="block">J’ai mon cordage</strong><span className="text-xs opacity-70">Pose uniquement</span></span>
                                 </span>
                             </label>
-                            <label className={cn('cursor-pointer', stringer.strings.length === 0 && 'pointer-events-none opacity-50')}>
-                                <input type="radio" name="stringSource" value="shop" checked={stringSource === 'shop'} disabled={stringer.strings.length === 0} onChange={() => setStringSource('shop')} className="peer sr-only" />
+                            <label className={cn('cursor-pointer', strings.length === 0 && 'pointer-events-none opacity-50')}>
+                                <input type="radio" name="stringSource" value="shop" checked={stringSource === 'shop'} disabled={strings.length === 0} onChange={() => setStringSource('shop')} className="peer sr-only" />
                                 <span className={sourceStyle}>
                                     <PackageCheck className="h-5 w-5 shrink-0" aria-hidden="true" />
-                                    <span><strong className="block">Cordage de l’atelier</strong><span className="text-xs opacity-70">{stringer.strings.length === 0 ? 'Aucun en stock' : 'Pose + prix du cordage'}</span></span>
+                                    <span><strong className="block">Cordage de l’atelier</strong><span className="text-xs opacity-70">{strings.length === 0 ? 'Aucun en stock' : 'Pose + prix du cordage'}</span></span>
                                 </span>
                             </label>
                         </div>
@@ -94,7 +99,7 @@ export function StringingRequestForm({ stringers }: { stringers: Stringer[] }) {
                                 <label htmlFor="request-string" className={labelStyle}>Cordage de l’atelier</label>
                                 <select id="request-string" name="stringId" value={stringId} onChange={(event) => setStringId(event.target.value)} required className={inputStyles}>
                                     <option value="">Choisir…</option>
-                                    {stringer.strings.map((reference) => (
+                                    {strings.map((reference) => (
                                         <option key={reference.id} value={reference.id}>
                                             {[reference.brand, reference.model, reference.gauge].filter(Boolean).join(' ')} — {formatEuros(reference.price)}
                                         </option>
@@ -111,7 +116,7 @@ export function StringingRequestForm({ stringers }: { stringers: Stringer[] }) {
 
                     <div>
                         <label htmlFor="request-sport" className={labelStyle}>Sport</label>
-                        <select id="request-sport" name="sport" defaultValue={stringer.sport} required className={inputStyles}>
+                        <select id="request-sport" name="sport" value={sport} onChange={(event) => { setSport(event.target.value); setStringId('') }} required className={inputStyles}>
                             {SPORTS.map((sport) => <option key={sport} value={sport}>{sport}</option>)}
                         </select>
                     </div>

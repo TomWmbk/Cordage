@@ -1,39 +1,41 @@
 import { db as prisma } from './db'
 import { ActionError } from './action-result'
-import { availableStringReference } from './reel-stock'
-import { calculateJobPrice, type CrossString, type StringSource } from './domain'
+import { availableStringReference, cutCost } from './reel-stock'
+import { loadLengths } from './reel-inventory'
+import { cutsFor } from './string-lengths'
+import { calculateJobPrice, type CrossString, type Sport } from './domain'
 
 export type Transaction = Parameters<Parameters<typeof prisma.$transaction>[0]>[0]
 
-type StringChoice = { stringSource: StringSource; stringId: number | null; playerStringName: string | null; discount: number; cross?: CrossString | null }
+type StringChoice = CrossString & { sport: Sport; discount: number; cross?: CrossString | null }
 
 // Une pose existante peut garder son cordage même s'il n'est plus en stock.
-async function loadString(transaction: Transaction, userId: number, choice: CrossString, currentReferenceId: number | null) {
+async function loadString(transaction: Transaction, userId: number, choice: CrossString, cutCm: number, fullCm: number, currentReferenceId: number | null) {
     const { stringSource, stringId, playerStringName } = choice
     const reference = stringSource === 'player' || stringId === null
         ? null
         : await transaction.stringReference.findFirst({
-            where: { id: stringId, userId, ...(stringId === currentReferenceId ? {} : availableStringReference) },
+            where: { id: stringId, userId, ...(stringId === currentReferenceId ? {} : availableStringReference(cutCm)) },
             select: {
                 brand: true, model: true, gauge: true, price: true, reelCost: true, jobsPerReel: true,
                 purchases: {
-                    where: { remaining: { gt: 0 } },
+                    where: { remainingCm: { gte: cutCm } },
                     orderBy: { id: 'asc' },
                     take: 1,
-                    select: { purchaseCents: true, capacity: true },
+                    select: { purchaseCents: true, lengthCm: true },
                 },
             },
         })
-    if (stringSource === 'shop' && !reference) throw new ActionError('Ce cordage n’est plus disponible : choisissez-en un autre')
+    if (stringSource === 'shop' && !reference) throw new ActionError('Il ne reste pas assez de ce cordage, ou il n’est plus en vente : choisissez-en un autre')
 
     const reel = reference?.purchases[0]
-    const estimatedCost = reference?.reelCost != null && reference.jobsPerReel ? reference.reelCost / reference.jobsPerReel : null
+    const estimatedCost = reference?.reelCost != null && reference.jobsPerReel ? reference.reelCost / reference.jobsPerReel * cutCm / fullCm : null
     return {
         name: stringSource === 'player'
             ? playerStringName || 'Bobine du joueur'
             : reference ? [reference.brand, reference.model, reference.gauge].filter(Boolean).join(' ') : null,
         price: reference?.price ?? null,
-        materialCost: stringSource === 'player' ? 0 : reel ? reel.purchaseCents / 100 / reel.capacity : estimatedCost,
+        materialCost: stringSource === 'player' ? 0 : reel ? cutCost(reel, cutCm) : estimatedCost,
         referenceId: stringSource === 'shop' ? stringId : null,
     }
 }
@@ -46,9 +48,10 @@ export async function pricedJob(
     currentReferenceId: number | null = null,
     currentCrossReferenceId: number | null = null,
 ) {
-    const { stringSource, discount, cross = null } = input
-    const mains = await loadString(transaction, userId, input, currentReferenceId)
-    const crosses = cross ? await loadString(transaction, userId, cross, currentCrossReferenceId) : null
+    const { sport, stringSource, discount, cross = null } = input
+    const cuts = cutsFor(await loadLengths(transaction, userId), sport, Boolean(cross))
+    const mains = await loadString(transaction, userId, input, cuts.mainsCm, cuts.fullCm, currentReferenceId)
+    const crosses = cross ? await loadString(transaction, userId, cross, cuts.crossesCm, cuts.fullCm, currentCrossReferenceId) : null
     const pricing = {
         laborPrice,
         stringPrice: mains.price,
@@ -57,7 +60,7 @@ export async function pricedJob(
     }
     const materialCost = !crosses
         ? mains.materialCost
-        : mains.materialCost === null || crosses.materialCost === null ? null : (mains.materialCost + crosses.materialCost) / 2
+        : mains.materialCost === null || crosses.materialCost === null ? null : mains.materialCost + crosses.materialCost
 
     return {
         stringName: mains.name,

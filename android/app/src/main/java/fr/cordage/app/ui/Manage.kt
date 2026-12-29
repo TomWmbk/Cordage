@@ -32,7 +32,9 @@ import fr.cordage.app.data.CustomerDetail
 import fr.cordage.app.data.CustomerInput
 import fr.cordage.app.data.Reel
 import fr.cordage.app.data.ReelInput
+import fr.cordage.app.data.ReelPurchase
 import fr.cordage.app.data.ReferenceInput
+import kotlin.math.roundToInt
 
 private val STRING_TYPES = listOf("Monofilament", "Multifilament", "Boyau", "Hybride", "Synthétique")
 
@@ -88,7 +90,7 @@ fun InviteSheet(vm: AppViewModel, detail: CustomerDetail, onDone: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     SheetColumn {
         SheetTitle("Lier un compte joueur")
-        Text("Demande à ${detail.firstName} sa référence joueur (visible dans son espace sur le site), par exemple lea#1234. Ses poses apparaîtront dans son compte.",
+        Text("Demandez à ${detail.firstName} sa référence joueur (visible dans son espace sur le site), par exemple lea#1234. Ses poses apparaîtront dans son compte.",
             style = Type.small, color = p.muted)
         Field("Référence joueur", reference, { reference = it })
         ErrorText(error)
@@ -102,9 +104,11 @@ fun ReferenceSheet(vm: AppViewModel, reel: Reel?, onDone: () -> Unit) {
     var model by remember { mutableStateOf(reel?.model ?: "") }
     var gauge by remember { mutableStateOf(reel?.gauge ?: "") }
     var type by remember { mutableStateOf(reel?.type) }
-    var price by remember { mutableStateOf(reel?.price?.let { fmtMoney((it * 100).toInt()) } ?: "") }
-    var reelCost by remember { mutableStateOf(reel?.reelCost?.let { fmtMoney((it * 100).toInt()) } ?: "") }
-    var jobsPerReel by remember { mutableStateOf(reel?.jobsPerReel?.toString() ?: "") }
+    var price by remember { mutableStateOf(reel?.price?.let { fmtMoney((it * 100).roundToInt()) } ?: "") }
+    var sport by remember { mutableStateOf(reel?.sport) }
+    var purchase by remember { mutableStateOf("") }
+    var length by remember { mutableStateOf("") }
+    var remaining by remember { mutableStateOf("") }
     var inStock by remember { mutableStateOf(reel?.isInStock ?: true) }
     var alert by remember { mutableStateOf(reel?.lowStockEmail ?: false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -113,13 +117,12 @@ fun ReferenceSheet(vm: AppViewModel, reel: Reel?, onDone: () -> Unit) {
         Field("Marque", brand, { brand = it }, capitalize = true)
         Field("Modèle", model, { model = it })
         Field("Jauge (ex. 1.25)", gauge, { gauge = it }, keyboard = KeyboardType.Decimal)
+        Chips(listOf<Pair<String?, String>>(null to "Tous sports") + SPORTS.map { it to it }, sport) { sport = it }
         Chips(listOf<Pair<String?, String>>(null to "Type ?") + STRING_TYPES.map { it to it }, type) { type = it }
         Field("Prix de vente au client (€)", price, { price = it }, keyboard = KeyboardType.Decimal)
-        if (reel == null || reel.reels.isEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field("Coût bobine (€)", reelCost, { reelCost = it }, Modifier.weight(1f), KeyboardType.Decimal)
-                Field("Poses / bobine", jobsPerReel, { jobsPerReel = it }, Modifier.weight(1f), KeyboardType.Number)
-            }
+        if (reel == null) {
+            Text("Première bobine (facultatif)", style = Type.small.copy(fontWeight = FontWeight.Bold), color = LocalPalette.current.ink)
+            ReelFields(purchase, { purchase = it }, length, { length = it }, remaining, { remaining = it }, "Longueur restante si entamée (m)")
         }
         CheckLine("En vente", inStock) { inStock = it }
         CheckLine("Me prévenir par e-mail quand le stock est bas", alert) { alert = it }
@@ -128,57 +131,82 @@ fun ReferenceSheet(vm: AppViewModel, reel: Reel?, onDone: () -> Unit) {
             val value = decimal(price).toDoubleOrNull()
             if (brand.isBlank() || model.isBlank() || value == null) { error = "Marque, modèle et prix sont obligatoires."; return@PrimaryButton }
             vm.saveReference(reel?.id, ReferenceInput(
-                brand = brand.trim(), model = model.trim(), gauge = gauge.trim().ifBlank { null }, type = type, price = value,
-                reelCost = decimal(reelCost).toDoubleOrNull(), jobsPerReel = jobsPerReel.trim().toIntOrNull(),
+                brand = brand.trim(), model = model.trim(), sport = sport, gauge = gauge.trim().ifBlank { null }, type = type, price = value,
                 isInStock = inStock, lowStockEmail = alert,
+                purchasePrice = decimal(purchase).ifBlank { null }, length = decimal(length).ifBlank { null }, remainingLength = decimal(remaining).ifBlank { null },
             ), onDone) { error = it }
         }
     }
 }
 
 @Composable
+private fun ReelFields(
+    purchase: String, onPurchase: (String) -> Unit,
+    length: String, onLength: (String) -> Unit,
+    remaining: String, onRemaining: (String) -> Unit,
+    remainingLabel: String,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Field("Prix d'achat (€)", purchase, onPurchase, Modifier.weight(1f), KeyboardType.Decimal)
+        Field("Longueur (m)", length, onLength, Modifier.weight(1f), KeyboardType.Decimal)
+    }
+    Field(remainingLabel, remaining, onRemaining, keyboard = KeyboardType.Decimal)
+}
+
+@Composable
 fun ReelSheet(vm: AppViewModel, id: Int, onEdit: (Reel) -> Unit, onDone: () -> Unit) {
     val p = LocalPalette.current
     val reel = vm.stock?.firstOrNull { it.id == id } ?: return
-    var adding by remember { mutableStateOf(false) }
+    // Formulaire ouvert : 0 pour une nouvelle bobine, sinon l'id de la bobine à corriger.
+    var form by remember { mutableStateOf<Int?>(null) }
     var purchase by remember { mutableStateOf("") }
-    var capacity by remember { mutableStateOf(reel.jobsPerReel?.toString() ?: "") }
+    var length by remember { mutableStateOf("") }
     var remaining by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+
+    fun openForm(source: ReelPurchase?, correcting: Boolean) {
+        purchase = source?.let { fmtMoney(it.purchaseCents) } ?: ""
+        length = source?.let { metresValue(it.lengthCm) } ?: "200"
+        remaining = if (correcting) metresValue(source!!.remainingCm) else ""
+        error = null
+        form = if (correcting) source!!.id else 0
+    }
+
     SheetColumn {
         SheetTitle(reel.name)
         Text(
-            listOfNotNull(reel.type, "vente ${euro(reel.price)}", reel.costPerJob?.let { "coût ${euro(it)} / pose" }, if (reel.isInStock) null else "hors vente").joinToString(" · "),
+            listOfNotNull(reel.sport ?: "tous sports", reel.type, "vente ${euro(reel.price)}", reel.costPerJob?.let { "coût ${euro(it)} / pose" }, if (reel.isInStock) null else "hors vente").joinToString(" · "),
             style = Type.small, color = p.muted,
         )
-        SectionTitle("Bobines", "${reel.remaining ?: 0} poses restantes")
+        SectionTitle("Bobines", if (reel.remainingCm == null) "Stock non suivi" else "${metres(reel.remainingCm)} · ${reel.remaining ?: 0} poses de ${metres(reel.poseCm)}")
         reel.reels.forEach { r ->
             Row(Modifier.fillMaxWidth().background(p.surface).border(1.dp, p.line).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("${r.remaining} / ${r.capacity} poses", style = Type.body.copy(fontWeight = FontWeight.Bold), color = p.ink)
+                    Text("${metres(r.remainingCm)} sur ${metres(r.lengthCm)}", style = Type.body.copy(fontWeight = FontWeight.Bold), color = p.ink)
                     Text("Achetée ${shortDate(r.createdAt)} · ${euroCents(r.purchaseCents)}", style = Type.small, color = p.muted)
                 }
-                if (r.remaining == r.capacity) {
-                    Text("Retirer", style = Type.label, color = p.paye, modifier = Modifier.padding(8.dp).then(Modifier.clickableNoRipple { vm.cancelReel(reel.id, r.id) }))
+                Text("Corriger", style = Type.label, color = p.rendu, modifier = Modifier.clickableNoRipple { openForm(r, true) }.padding(8.dp))
+                if (r.remainingCm == r.lengthCm) {
+                    Text("Retirer", style = Type.label, color = p.paye, modifier = Modifier.clickableNoRipple { vm.cancelReel(reel.id, r.id) }.padding(8.dp))
                 }
             }
         }
         if (reel.reels.isEmpty()) Text("Aucune bobine enregistrée : le stock n'est pas suivi.", style = Type.small, color = p.muted)
-        if (adding) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field("Prix d'achat (€)", purchase, { purchase = it }, Modifier.weight(1f), KeyboardType.Decimal)
-                Field("Poses", capacity, { capacity = it }, Modifier.weight(1f), KeyboardType.Number)
-            }
-            if (reel.reels.isEmpty()) Field("Poses restantes (si déjà entamée)", remaining, { remaining = it }, keyboard = KeyboardType.Number)
+        val editing = form
+        if (editing != null) {
+            ReelFields(purchase, { purchase = it }, length, { length = it }, remaining, { remaining = it }, if (editing == 0) "Longueur restante si entamée (m)" else "Longueur restante (m)")
             ErrorText(error)
-            PrimaryButton("Ajouter la bobine") {
-                val cap = capacity.trim().toIntOrNull()
-                if (cap == null || decimal(purchase).isEmpty()) { error = "Indique le prix d'achat et le nombre de poses."; return@PrimaryButton }
-                vm.addReel(reel.id, ReelInput(decimal(purchase), cap, remaining.trim().toIntOrNull()), { adding = false; purchase = ""; remaining = "" }) { error = it }
+            PrimaryButton(if (editing == 0) "Ajouter la bobine" else "Enregistrer la correction") {
+                if (decimal(purchase).isEmpty() || decimal(length).isEmpty() || (editing != 0 && decimal(remaining).isEmpty())) { error = "Indiquez le prix d'achat et les longueurs."; return@PrimaryButton }
+                val input = ReelInput(decimal(purchase), decimal(length), decimal(remaining).ifBlank { null })
+                if (editing == 0) vm.addReel(reel.id, input, { form = null }) { error = it }
+                else vm.updateReel(reel.id, editing, input, { form = null }) { error = it }
             }
+            SecondaryButton("Annuler", Modifier.fillMaxWidth()) { form = null }
         } else {
-            PrimaryButton("+ Nouvelle bobine") { adding = true }
+            // La liste va de la plus récente à la plus ancienne.
+            PrimaryButton("+ Nouvelle bobine") { openForm(reel.reels.firstOrNull(), false) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SecondaryButton("Modifier", Modifier.weight(1f)) { onEdit(reel) }
@@ -186,7 +214,7 @@ fun ReelSheet(vm: AppViewModel, id: Int, onEdit: (Reel) -> Unit, onDone: () -> U
         }
     }
     if (confirmDelete) {
-        Confirm("Supprimer ${reel.name} ?", "Impossible si des poses l'utilisent encore : retire-la plutôt de la vente.", "Supprimer",
+        Confirm("Supprimer ${reel.name} ?", "Impossible si une bobine a été enregistrée : retirez-la plutôt de la vente.", "Supprimer",
             onConfirm = { confirmDelete = false; vm.deleteReference(reel.id, onDone) }, onDismiss = { confirmDelete = false })
     }
 }
@@ -274,6 +302,36 @@ fun BackRow(label: String, onBack: () -> Unit) {
             androidx.compose.material3.Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Retour", tint = p.ink)
         }
         Text(label, style = Type.small.copy(fontWeight = FontWeight.Bold), color = p.muted)
+    }
+}
+
+@Composable
+fun LengthSettings(vm: AppViewModel) {
+    val p = LocalPalette.current
+    val lengths = vm.overview?.lengths.orEmpty()
+    var values by remember(lengths) {
+        mutableStateOf(SPORTS.flatMap { sport ->
+            val l = lengths[sport]
+            listOf("full" to l?.fullCm, "mains" to l?.mainsCm, "crosses" to l?.crossesCm).map { (part, cm) -> "${sport}_$part" to (cm?.let { metresValue(it) } ?: "") }
+        }.toMap())
+    }
+    var error by remember { mutableStateOf<String?>(null) }
+    Panel {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Longueurs de cordage (m)", style = Type.label, color = p.muted)
+            Text("Mètres retirés de la bobine à chaque raquette faite. En hybride, montants et travers sont retirés chacun de leur bobine.", style = Type.small, color = p.muted)
+            SPORTS.forEach { sport ->
+                Text(sport, style = Type.small.copy(fontWeight = FontWeight.ExtraBold), color = p.ink)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("full" to "Simple", "mains" to "Montants", "crosses" to "Travers").forEach { (part, label) ->
+                        val key = "${sport}_$part"
+                        Field(label, values[key].orEmpty(), { values = values + (key to it) }, Modifier.weight(1f), KeyboardType.Decimal)
+                    }
+                }
+            }
+            ErrorText(error)
+            SecondaryButton("Enregistrer les longueurs", Modifier.fillMaxWidth()) { vm.setLengths(values, { error = null }) { error = it } }
+        }
     }
 }
 

@@ -136,7 +136,7 @@ fun CordageApp(vm: AppViewModel) {
                 tab == Tab.Plan -> PlanScreen(vm, onOpenJob = { openJob = it }, onOpenRequests = { requestsOpen = true })
                 tab == Tab.Clients -> ClientsScreen(vm) { client = it }
                 tab == Tab.Stock -> StockScreen(vm)
-                tab == Tab.Stats -> StatsScreen(vm)
+                tab == Tab.Stats -> StatsScreen(vm) { id -> customerOf(id)?.let { client = it } }
                 else -> SettingsScreen(vm, export)
             }
         }

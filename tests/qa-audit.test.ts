@@ -100,6 +100,12 @@ test('CA7/CA9 the new migrations run on a filled database and give every stringe
     const db = new DatabaseSync(':memory:')
     const now = Date.now()
     for (const name of migrations) {
+        if (name === '20261229120000_reels_in_metres_job_sport') {
+            db.exec(`INSERT INTO "Customer" (id, userId, firstName, sport) VALUES (8, 1, 'Marc', 'Badminton')`)
+            db.exec(`INSERT INTO "StringReference" (id, userId, brand, model, price, updatedAt) VALUES (1, 1, 'Yonex', 'BG65', 8, ${now}), (2, 1, 'Luxilon', 'Alu', 10, ${now})`)
+            db.exec(`INSERT INTO "ReelPurchase" (id, stringReferenceId, purchaseCents, capacity, remaining) VALUES (1, 1, 6000, 20, 7), (2, 2, 9000, 18, 18)`)
+            db.exec(`INSERT INTO "RacketJob" (id, userId, customerId, tension, price, isDone, stringReferenceId, reelPurchaseId) VALUES (4, 1, 8, '11', 18, true, 1, 1)`)
+        }
         if (name === '20261201120000_customer_contact_drop_balance_passkey') {
             db.exec(`INSERT INTO "User" (id, username, password, role) VALUES (1, 'alice', 'x', 'stringer'), (2, 'bob', 'x', 'stringer')`)
             db.exec(`INSERT INTO "Customer" (id, userId, firstName, sport, defaultTension, balance, createdAt) VALUES (7, 1, 'Léa', 'Tennis', '24/23', 18, ${now})`)
@@ -114,13 +120,25 @@ test('CA7/CA9 the new migrations run on a filled database and give every stringe
 
     assert.deepEqual({ ...db.prepare('SELECT id, userId, firstName, lastName, email, defaultTension FROM "Customer"').get() }, { id: 7, userId: 1, firstName: 'Léa', lastName: null, email: null, defaultTension: '24/23' })
     assert.deepEqual({ ...db.prepare('SELECT id, customerId, readyNotifiedAt FROM "RacketJob"').get() }, { id: 3, customerId: 7, readyNotifiedAt: null })
+
+    // Bobines converties en mètres : même nombre de poses, à la longueur du sport.
+    assert.deepEqual(db.prepare('SELECT id, lengthCm, remainingCm FROM "ReelPurchase" ORDER BY id').all().map((row) => ({ ...row as object })), [
+        { id: 1, lengthCm: 20_000, remainingCm: 7_000 },
+        { id: 2, lengthCm: 21_600, remainingCm: 21_600 },
+    ])
+    assert.deepEqual(db.prepare('SELECT id, sport, reelCm FROM "RacketJob" ORDER BY id').all().map((row) => ({ ...row as object })), [
+        { id: 3, sport: 'Tennis', reelCm: null },
+        { id: 4, sport: 'Badminton', reelCm: 1_000 },
+    ])
+    assert.deepEqual(db.prepare('SELECT sport FROM "StringReference" ORDER BY id').all().map((row) => (row as { sport: string | null }).sport), ['Badminton', null])
+    assert.throws(() => db.exec('UPDATE "ReelPurchase" SET "remainingCm" = "lengthCm" + 1'), /CHECK/)
     db.close()
 })
 
 test('CA10 the ready e-mail stays readable without model or string name', () => {
-    const { text } = racketReadyEmail({ customerFirstName: 'Marc', racketBrand: 'Head', racketModel: null, stringName: null, tension: '24/23', price: 0, isPaid: true, atelierName: 'tom', canReply: true })
+    const { text } = racketReadyEmail({ customerFirstName: 'Marc', racketBrand: 'Head', racketModel: null, stringName: null, tension: '24/23', dueCents: 0, atelierName: 'tom', canReply: true })
     assert.match(text, /Votre raquette Head est prête \(24\/23 kg\)\./)
-    assert.match(text, /Elle est déjà réglée\./)
+    assert.match(text, /Tout est déjà réglé/)
 })
 
 async function withBrevo(fetchImpl: typeof fetch, run: () => Promise<void>) {
@@ -184,6 +202,8 @@ test('CA11 the workflow checks every PR and push, and deploys only main after th
     assert.equal(workflow.jobs.check.if, undefined)
     assert.equal(workflow.jobs.deploy.needs, 'check')
     assert.equal(workflow.jobs.deploy.if, "github.event_name == 'push' && github.ref == 'refs/heads/main'")
+    const deploy = (workflow.jobs.deploy.steps[0] as { with?: { script: string } }).with?.script ?? ''
+    assert.ok(deploy.includes('sh scripts/backup-db.sh') && deploy.indexOf('sh scripts/backup-db.sh') < deploy.indexOf('up -d --build'), 'the database is saved before the migration')
 })
 
 test('CA12 the backup script is valid POSIX shell and uses VACUUM INTO with rotation', () => {
