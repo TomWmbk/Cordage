@@ -267,14 +267,7 @@ export function StockManager({ initialStrings, lengths }: { initialStrings: Stri
                         {modal === 'restock' && editingString ? (
                             <form onSubmit={onFormSubmit(handleSubmit)} className="space-y-4 p-4">
                                 <p className="text-sm font-semibold">{[editingString.brand, editingString.model, editingString.gauge].filter(Boolean).join(' ')}</p>
-                                <div className="grid grid-cols-2 gap-3">
-                                    <label className="space-y-1 text-sm"><span>Prix d’achat (€)</span><Input name="purchasePrice" inputMode="decimal" defaultValue={reelDefaults ? reelDefaults.purchaseCents / 100 : editingString.reelCost ?? ''} required /></label>
-                                    <label className="space-y-1 text-sm"><span>Longueur (m)</span><Input name="length" inputMode="decimal" defaultValue={reelDefaults ? reelDefaults.lengthCm / 100 : 200} required /></label>
-                                </div>
-                                <label className="block space-y-1 text-sm">
-                                    <span>{editingReel ? 'Longueur restante (m)' : 'Longueur restante si la bobine est entamée (m)'}</span>
-                                    <Input name="remainingLength" inputMode="decimal" defaultValue={editingReel ? editingReel.remainingCm / 100 : ''} required={Boolean(editingReel)} placeholder="Vide pour une bobine neuve" />
-                                </label>
+                                <ReelFields reel={editingReel} defaults={reelDefaults ?? { purchaseCents: Math.round((editingString.reelCost ?? 0) * 100) || null, lengthCm: 20_000 }} required />
                                 {editingReel && <p className="text-xs text-muted">Le coût des poses déjà faites ne change pas.</p>}
                                 {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
                                 <div className="flex justify-end gap-2">
@@ -331,11 +324,7 @@ export function StockManager({ initialStrings, lengths }: { initialStrings: Stri
                                 {!editingString && (
                                     <fieldset className="space-y-3 border-t border-line pt-4">
                                         <legend className="float-left mb-3 w-full text-sm font-semibold text-ink dark:text-white">Première bobine (facultatif)</legend>
-                                        <div className="clear-both grid grid-cols-3 gap-3">
-                                            <label className="space-y-1 text-xs">Prix d’achat (€)<Input name="purchasePrice" inputMode="decimal" /></label>
-                                            <label className="space-y-1 text-xs">Longueur (m)<Input name="length" inputMode="decimal" placeholder="200" /></label>
-                                            <label className="space-y-1 text-xs">Restante (m)<Input name="remainingLength" inputMode="decimal" placeholder="Neuve" /></label>
-                                        </div>
+                                        <div className="clear-both"><ReelFields /></div>
                                     </fieldset>
                                 )}
                                 {error && <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300">{error}</div>}
@@ -364,6 +353,23 @@ export function StockManager({ initialStrings, lengths }: { initialStrings: Stri
                     </div>
                 </div>
             ), document.body)}
+        </div>
+    )
+}
+
+// La longueur restante reprend la longueur saisie tant qu'on ne la change pas.
+function ReelFields({ reel, defaults, required = false }: {
+    reel?: ReelRow | null
+    defaults?: { purchaseCents: number | null; lengthCm: number }
+    required?: boolean
+}) {
+    const [length, setLength] = useState(defaults ? String(defaults.lengthCm / 100) : '')
+    const [remaining, setRemaining] = useState(reel ? String(reel.remainingCm / 100) : null)
+    return (
+        <div className="grid grid-cols-2 gap-3">
+            <label className="col-span-2 space-y-1 text-sm"><span>Prix d’achat (€)</span><Input name="purchasePrice" inputMode="decimal" defaultValue={defaults?.purchaseCents ? defaults.purchaseCents / 100 : ''} required={required} /></label>
+            <label className="space-y-1 text-sm"><span>Longueur (m)</span><Input name="length" inputMode="decimal" value={length} onChange={(event) => setLength(event.target.value)} required={required} /></label>
+            <label className="space-y-1 text-sm"><span>Longueur restante (m)</span><Input name="remainingLength" inputMode="decimal" value={remaining ?? length} onChange={(event) => setRemaining(event.target.value)} required={required} /></label>
         </div>
     )
 }

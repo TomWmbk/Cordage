@@ -49,28 +49,20 @@ export function ActivityReport({ jobs }: { jobs: ReportJob[] }) {
             </select>
         </div>
 
-        <div className="border border-line bg-surface">
-            <h3 className="border-b border-line px-4 py-3 text-sm font-semibold">Par sport</h3>
-            <ul className="divide-y divide-line sm:hidden">{stats.sports.map(row => <li key={row.sport} className="px-4 py-3">
-                <p className="flex justify-between font-semibold"><span>{row.sport}</span><span className="tabular-nums">{row.total} pose{row.total > 1 ? 's' : ''}</span></p>
-                <p className="mt-1 text-sm text-muted">{row.todo} à corder · {row.ready} prêtes · {row.returned} rendues</p>
-                {row.returnedUnpaid > 0 && <p className="mt-1 text-sm font-semibold text-red-700 dark:text-red-300">{row.returnedUnpaid} rendue{row.returnedUnpaid > 1 ? 's' : ''} non payée{row.returnedUnpaid > 1 ? 's' : ''} · {formatEuros(-row.due)}</p>}
+        <div className="border border-line bg-surface px-4 py-4 sm:px-5">
+            <h3 className="text-sm font-semibold">Par sport</h3>
+            <ul className="mt-2 divide-y divide-line">{stats.sports.map(row => <li key={row.sport} className="grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-2 py-4 sm:grid-cols-[8rem_1fr_auto]">
+                <span className="font-display text-xl font-bold uppercase leading-none">{row.sport}</span>
+                <span className="text-right text-sm font-semibold tabular-nums sm:order-3 sm:min-w-20">{row.total} raquette{row.total > 1 ? 's' : ''}</span>
+                <span className="col-span-2 sm:order-2 sm:col-span-1">
+                    <span aria-hidden="true" className="block h-2 rounded-full bg-ink/10 dark:bg-white/10"><span className="block h-full rounded-full bg-acid" style={{ width: `${row.total / stats.sports[0].total * 100}%` }} /></span>
+                    <span className="mt-2 block text-xs text-muted">
+                        {row.todo} à corder · {row.ready} prête{row.ready > 1 ? 's' : ''} · {row.returned} rendue{row.returned > 1 ? 's' : ''}
+                        {row.returnedUnpaid > 0 && <span className="font-semibold text-red-700 dark:text-red-300"> · {row.returnedUnpaid} non payée{row.returnedUnpaid > 1 ? 's' : ''}, {formatEuros(-row.due)}</span>}
+                    </span>
+                </span>
             </li>)}</ul>
-            <div className="hidden overflow-x-auto sm:block">
-                <table className="w-full min-w-[560px] text-left text-sm">
-                    <thead><tr>{['Sport', 'Poses', 'À corder', 'Prêtes', 'Rendues', 'Rendues non payées', 'Solde à encaisser'].map(h => <th key={h} className="border-b border-line px-4 py-2 font-medium text-muted">{h}</th>)}</tr></thead>
-                    <tbody>{stats.sports.map(row => <tr key={row.sport} className="border-b border-line last:border-0">
-                        <td className="px-4 py-3 font-semibold">{row.sport}</td>
-                        <td className="px-4 py-3 tabular-nums">{row.total}</td>
-                        <td className="px-4 py-3 tabular-nums">{row.todo}</td>
-                        <td className="px-4 py-3 tabular-nums">{row.ready}</td>
-                        <td className="px-4 py-3 tabular-nums">{row.returned}</td>
-                        <td className={`px-4 py-3 tabular-nums ${row.returnedUnpaid ? 'font-semibold text-red-700 dark:text-red-300' : ''}`}>{row.returnedUnpaid}</td>
-                        <td className={`px-4 py-3 tabular-nums ${row.due ? 'font-semibold text-red-700 dark:text-red-300' : ''}`}>{formatEuros(row.due ? -row.due : 0)}</td>
-                    </tr>)}</tbody>
-                </table>
-            </div>
-            {!stats.sports.length && <p className="px-4 py-4 text-sm text-muted">Aucune pose avec ces filtres.</p>}
+            {!stats.sports.length && <p className="py-3 text-sm text-muted">Aucune raquette avec ces filtres.</p>}
         </div>
 
         <div className="grid gap-4 lg:grid-cols-3">

@@ -122,7 +122,7 @@ fun ReferenceSheet(vm: AppViewModel, reel: Reel?, onDone: () -> Unit) {
         Field("Prix de vente au client (€)", price, { price = it }, keyboard = KeyboardType.Decimal)
         if (reel == null) {
             Text("Première bobine (facultatif)", style = Type.small.copy(fontWeight = FontWeight.Bold), color = LocalPalette.current.ink)
-            ReelFields(purchase, { purchase = it }, length, { length = it }, remaining, { remaining = it }, "Longueur restante si entamée (m)")
+            ReelFields(purchase, { purchase = it }, length, { length = it }, remaining, { remaining = it })
         }
         CheckLine("En vente", inStock) { inStock = it }
         CheckLine("Me prévenir par e-mail quand le stock est bas", alert) { alert = it }
@@ -144,13 +144,12 @@ private fun ReelFields(
     purchase: String, onPurchase: (String) -> Unit,
     length: String, onLength: (String) -> Unit,
     remaining: String, onRemaining: (String) -> Unit,
-    remainingLabel: String,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Field("Prix d'achat (€)", purchase, onPurchase, Modifier.weight(1f), KeyboardType.Decimal)
         Field("Longueur (m)", length, onLength, Modifier.weight(1f), KeyboardType.Decimal)
     }
-    Field(remainingLabel, remaining, onRemaining, keyboard = KeyboardType.Decimal)
+    Field("Longueur restante (m)", remaining, onRemaining, keyboard = KeyboardType.Decimal)
 }
 
 @Composable
@@ -195,7 +194,7 @@ fun ReelSheet(vm: AppViewModel, id: Int, onEdit: (Reel) -> Unit, onDone: () -> U
         if (reel.reels.isEmpty()) Text("Aucune bobine enregistrée : le stock n'est pas suivi.", style = Type.small, color = p.muted)
         val editing = form
         if (editing != null) {
-            ReelFields(purchase, { purchase = it }, length, { length = it }, remaining, { remaining = it }, if (editing == 0) "Longueur restante si entamée (m)" else "Longueur restante (m)")
+            ReelFields(purchase, { purchase = it }, length, { length = it }, remaining, { remaining = it })
             ErrorText(error)
             PrimaryButton(if (editing == 0) "Ajouter la bobine" else "Enregistrer la correction") {
                 if (decimal(purchase).isEmpty() || decimal(length).isEmpty() || (editing != 0 && decimal(remaining).isEmpty())) { error = "Indiquez le prix d'achat et les longueurs."; return@PrimaryButton }
