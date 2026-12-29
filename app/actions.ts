@@ -183,7 +183,7 @@ async function notifyRacketReady(
     userId: number,
     job: { id: number; racketBrand: string; racketModel: string | null; stringName: string | null; crossStringName: string | null; tension: string; price: number; isPaid: boolean; isReturned: boolean; receivedCents: number | null; creditAppliedCents: number },
     customer: { firstName: string; email: string | null },
-    stringer: { username: string; email: string | null },
+    stringer: { username: string; email: string | null; readyMessage: string | null },
 ): Promise<ReadyNotification> {
     if (!customer.email) return 'none'
 
@@ -194,7 +194,7 @@ async function notifyRacketReady(
     })
     if (claimed.count === 0) return 'none'
 
-    const { subject, text } = racketReadyEmail({ ...job, dueCents: paymentForJob(job).dueCents, customerFirstName: customer.firstName, atelierName: stringer.username, canReply: Boolean(stringer.email) })
+    const { subject, text } = racketReadyEmail({ ...job, template: stringer.readyMessage, dueCents: paymentForJob(job).dueCents, customerFirstName: customer.firstName, atelierName: stringer.username, canReply: Boolean(stringer.email) })
     const sent = await sendMail({ to: customer.email, subject, text, senderName: stringer.username, replyTo: stringer.email })
     if (!sent) await prisma.racketJob.updateMany({ where: { id: job.id, userId }, data: { readyNotifiedAt: null } })
     return sent ? 'sent' : 'failed'

@@ -1,12 +1,9 @@
 package fr.cordage.app.ui
 
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,23 +22,15 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.ChevronLeft
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,14 +43,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
+import kotlin.math.roundToInt
 import fr.cordage.app.data.Customer
 import fr.cordage.app.data.Reel
 import fr.cordage.app.data.StatsFilter
@@ -73,7 +69,7 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 private val PERIODS = listOf("1m" to "1 mois", "6m" to "6 mois", "12m" to "1 an", "all" to "Tout")
-private val STATES = listOf("todo" to "À corder", "done" to "Raquettes faites", "ready-unpaid" to "Prêtes non payées", "ready-paid" to "Prêtes payées", "returned-unpaid" to "Rendues non payées", "closed" to "Rendues et payées")
+private val STATES = listOf("todo" to "À corder", "ready-unpaid" to "Prêtes non payées", "ready-paid" to "Prêtes payées", "returned-unpaid" to "Rendues non payées", "closed" to "Rendues et payées")
 
 fun shortDate(iso: String): String = runCatching {
     OffsetDateTime.parse(iso).format(DateTimeFormatter.ofPattern("d MMM yy", Locale.FRENCH))
@@ -81,16 +77,6 @@ fun shortDate(iso: String): String = runCatching {
 
 private fun daysSince(iso: String?): Long? = iso?.let {
     runCatching { ChronoUnit.DAYS.between(OffsetDateTime.parse(it).toLocalDate(), LocalDate.now()) }.getOrNull()
-}
-
-private fun signedCents(cents: Int) = (if (cents > 0) "+" else "") + euroCents(cents)
-
-@Composable
-fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    val p = LocalPalette.current
-    Box(modifier.fillMaxWidth().height(54.dp).background(if (enabled) p.ink else p.muted).clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(text, style = Type.body.copy(fontWeight = FontWeight.ExtraBold), color = p.bg)
-    }
 }
 
 @Composable
@@ -113,15 +99,15 @@ fun LoginScreen(vm: AppViewModel) {
         Text("CORDAGE", style = Type.title.copy(fontSize = Type.title.fontSize * 1.4f), color = p.ink)
         Text("Le carnet de l'atelier.", style = Type.body, color = p.muted, modifier = Modifier.padding(bottom = 28.dp))
         Text("Adresse du site", style = Type.label, color = p.ink)
-        OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), singleLine = true, colors = fieldColors(),
+        OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), singleLine = true, colors = fieldColors(), shape = ButtonShape,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next))
         Text("Identifiant", style = Type.label, color = p.ink)
-        OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), singleLine = true, colors = fieldColors(),
+        OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), singleLine = true, colors = fieldColors(), shape = ButtonShape,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
         Text("Mot de passe", style = Type.label, color = p.ink)
-        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp), singleLine = true, colors = fieldColors(),
+        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp), singleLine = true, colors = fieldColors(), shape = ButtonShape,
             visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done))
-        error?.let { Text(it, style = Type.small, color = p.paye, modifier = Modifier.padding(bottom = 12.dp)) }
+        error?.let { Text(it, style = Type.small, color = p.debt, modifier = Modifier.padding(bottom = 12.dp)) }
         PrimaryButton(if (loading) "Connexion…" else "Se connecter", enabled = !loading && username.isNotBlank() && password.isNotBlank(), onClick = submit)
         Text("Même compte cordeur que sur le site.", style = Type.small, color = p.muted, modifier = Modifier.padding(top = 12.dp))
     }
@@ -131,39 +117,30 @@ fun LoginScreen(vm: AppViewModel) {
 fun ClientsScreen(vm: AppViewModel, onOpen: (Customer) -> Unit) {
     val p = LocalPalette.current
     var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf("all") }
-    val customers = vm.overview?.customers.orEmpty()
+    var filter by remember { mutableStateOf<String?>("all") }
+    val all = vm.overview?.customers.orEmpty()
+    val customers = all
         .filter { it.fullName.contains(query.trim(), ignoreCase = true) || (it.phone ?: "").contains(query.trim()) }
         .filter { filter == "all" || it.balanceCents < 0 }
-    LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
         item {
-            ScreenHeader("${vm.overview?.customers?.size ?: 0} clients", "Clients")
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, colors = fieldColors(),
+            ScreenHeader(null, "Clients")
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, colors = fieldColors(), shape = ButtonShape,
                 placeholder = { Text("Nom ou téléphone") }, leadingIcon = { Icon(Icons.Outlined.Search, null, tint = p.muted) })
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-                listOf("all" to "Tous", "due" to "À encaisser").forEach { (key, label) ->
-                    FilterChip(filter == key, { filter = key }, { Text(label) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = p.ink, selectedLabelColor = p.bg))
-                }
-            }
+            Tabs(listOf("all" to "Tous ${all.size}", "due" to "À encaisser ${all.count { it.balanceCents < 0 }}"), filter) { filter = it }
         }
         items(customers, key = { it.id }) { c ->
-            Row(
-                Modifier.fillMaxWidth().background(p.surface).border(1.dp, p.line).clickable { onOpen(c) }.padding(horizontal = 12.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(38.dp).background(p.surface2), contentAlignment = Alignment.Center) {
-                    Text(c.firstName.take(1).uppercase() + (c.lastName?.take(1)?.uppercase() ?: ""), style = Type.name, color = p.ink)
-                }
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(c.fullName, style = Type.body.copy(fontWeight = FontWeight.Bold), color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable { onOpen(c) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(c.fullName, style = Type.body.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold), color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val last = daysSince(c.lastJobAt)?.let { if (it == 0L) "aujourd'hui" else "il y a $it j" } ?: "aucune pose"
                     Text("${c.sport} · ${c.jobCount} pose${if (c.jobCount > 1) "s" else ""} · $last", style = Type.small, color = p.muted, maxLines = 1)
                 }
-                if (c.balanceCents != 0) Text(signedCents(c.balanceCents), style = Type.body.copy(fontWeight = FontWeight.ExtraBold), color = if (c.balanceCents < 0) p.paye else p.fait)
+                if (c.balanceCents != 0) Text(signedCents(c.balanceCents), style = Type.big, color = if (c.balanceCents < 0) p.debt else p.fait)
             }
+            HorizontalDivider(color = p.line)
         }
-        if (customers.isEmpty()) item { Text("Aucun client.", style = Type.body, color = p.muted, modifier = Modifier.padding(16.dp)) }
+        if (customers.isEmpty()) item { Text(if (all.isEmpty()) "Un client est créé à sa première pose." else "Aucun client trouvé.", style = Type.body, color = p.muted, modifier = Modifier.padding(vertical = 16.dp)) }
     }
 }
 
@@ -174,73 +151,83 @@ fun ClientDetailScreen(vm: AppViewModel, start: Customer, onBack: () -> Unit, on
     LaunchedEffect(start.id) { vm.openCustomer(start.id) }
     val summary = vm.overview?.customers?.firstOrNull { it.id == start.id } ?: start
     val detail = vm.customer?.takeIf { it.id == summary.id }
+    val unpaid = vm.overview?.jobs.orEmpty().filter { it.customerId == summary.id && it.isReturned && !it.isPaid }
     var sheet by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     val jobs = detail?.jobs.orEmpty()
-    val spent = jobs.sumOf { it.price }
-    LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Retour", tint = p.ink) }
-                Text("Clients", style = Type.small.copy(fontWeight = FontWeight.Bold), color = p.muted)
-            }
-            Text(summary.fullName.uppercase(), style = Type.title, color = p.ink)
-            Text(listOfNotNull(summary.sport, summary.phone).joinToString(" · "), style = Type.small, color = p.muted, modifier = Modifier.padding(bottom = 12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Tile("${jobs.size}", "Poses")
-                Tile(euro(spent), "Facturé")
-                Tile(signedCents(summary.balanceCents), if (summary.balanceCents > 0) "Crédit" else "Solde", color = if (summary.balanceCents < 0) p.paye else if (summary.balanceCents > 0) p.fait else null)
-            }
-            Spacer(Modifier.height(10.dp))
-            Panel {
-                Column {
-                    Text("Sa raquette", style = Type.label, color = p.muted)
-                    val racket = listOfNotNull(summary.lastRacketBrand, summary.lastRacketModel).joinToString(" ").ifBlank { "—" }
-                    Text(racket, style = Type.name, color = p.ink)
-                    Text("Tension habituelle : ${summary.defaultTension ?: "—"} kg", style = Type.small, color = p.muted)
-                    if (jobs.size >= 2) TensionCurve(jobs.reversed().mapNotNull { it.tension.substringBefore('/').toDoubleOrNull() })
+            PanelHeader(onBack, if (detail != null) "Modifier" else null, { sheet = "edit" }) {
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(summary.fullName.uppercase(), style = Type.title, color = p.onPanel)
+                        Text("${summary.sport} · ${summary.jobCount} raquette${if (summary.jobCount > 1) "s" else ""}", style = Type.body, color = p.panelMuted)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(signedCents(summary.balanceCents), style = Type.title.copy(fontSize = 48.sp, lineHeight = 48.sp), color = if (summary.balanceCents < 0) p.panelDebt else if (summary.balanceCents > 0) p.panelAccent else p.onPanel)
+                        Text(if (summary.balanceCents > 0) "Crédit" else "Solde", style = Type.small, color = p.panelMuted)
+                    }
+                }
+                if (unpaid.isNotEmpty()) {
+                    val due = euroCents(unpaid.sumOf { it.dueCents })
+                    AccentButton("Encaisser $due", enabled = unpaid.none { it.id in vm.busy }) { vm.advance(unpaid, listOf("isPaid"), "$due encaissés pour ${summary.fullName}") }
+                }
+                if (summary.phone != null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SecondaryButton("WhatsApp", Modifier.weight(1f), color = p.onPanel) { onWhatsApp(summary.phone) }
+                    SecondaryButton("Appeler", Modifier.weight(1f), color = p.onPanel) { onCall(summary.phone) }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            PrimaryButton("Nouvelle pose identique") { onNewJob(summary) }
-            if (summary.phone != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    SecondaryButton("WhatsApp", Modifier.weight(1f)) { onWhatsApp(summary.phone) }
-                    SecondaryButton("Appeler", Modifier.weight(1f)) { onCall(summary.phone) }
-                }
-            }
-            if (detail != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    SecondaryButton("Modifier", Modifier.weight(1f)) { sheet = "edit" }
-                    if (detail.linked) SecondaryButton("Délier le compte", Modifier.weight(1f)) { vm.unlinkCustomer(detail.id) }
-                    else SecondaryButton("Lier un compte", Modifier.weight(1f)) { sheet = "invite" }
-                }
-                if (detail.email != null) Text(detail.email, style = Type.small, color = p.muted, modifier = Modifier.padding(top = 6.dp))
-                if (detail.linked) Text("Compte joueur lié : il voit ses poses sur le site.", style = Type.small, color = p.fait, modifier = Modifier.padding(top = 4.dp))
-            }
-            Spacer(Modifier.height(14.dp))
-            SectionTitle("Historique")
         }
-        if (detail == null) item { Text("Chargement…", style = Type.body, color = p.muted) }
+        item {
+            Column(Modifier.padding(horizontal = 20.dp).padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                val racket = listOfNotNull(summary.lastRacketBrand, summary.lastRacketModel).joinToString(" ")
+                if (racket.isNotBlank()) Row(verticalAlignment = Alignment.Bottom) {
+                    Column(Modifier.weight(1f)) {
+                        Text("D'habitude", style = Type.small.copy(fontWeight = FontWeight.Bold), color = p.muted)
+                        Text(racket, style = Type.body.copy(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold), color = p.ink)
+                        jobs.firstOrNull()?.stringName?.let { Text(it, style = Type.small, color = p.muted) }
+                    }
+                    (summary.lastTension ?: summary.defaultTension)?.let { Text("${it.replace('.', ',')} kg", style = Type.title, color = p.ink) }
+                }
+                PrimaryButton(if (racket.isNotBlank()) "Refaire la même pose" else "Nouvelle pose") { onNewJob(summary) }
+                val curve = jobs.filter { it.sport == summary.sport }.reversed().mapNotNull { it.tension.substringBefore('/').toDoubleOrNull() }
+                if (curve.distinct().size >= 2) Column {
+                    Text("Tension au fil du temps", style = Type.small.copy(fontWeight = FontWeight.Bold), color = p.muted)
+                    TensionCurve(curve)
+                }
+                Spacer(Modifier.height(4.dp))
+                SectionTitle("Historique")
+                if (detail == null) Text("Chargement…", style = Type.body, color = p.muted)
+            }
+        }
         items(jobs, key = { it.id }) { j ->
-            Row(Modifier.fillMaxWidth().background(p.surface).border(1.dp, p.line).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("${shortDate(j.createdAt)} · ${j.tension} kg", style = Type.body.copy(fontWeight = FontWeight.Bold), color = p.ink)
-                    Text(listOfNotNull(j.racket, j.stringName).joinToString(" · "), style = Type.small, color = p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${shortDate(j.createdAt)} · ${j.tension.replace('.', ',')} kg", style = Type.body.copy(fontWeight = FontWeight.ExtraBold), color = p.ink)
+                        Text(listOfNotNull(j.racket, j.stringName).joinToString(" · "), style = Type.small, color = p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val state = if (!j.isDone) "À corder" else if (!j.isReturned) "À rendre" else if (j.isPaid) "Payée" else "Rendue, non payée"
+                        Text(state, style = Type.small.copy(fontWeight = FontWeight.Bold), color = if (j.isReturned && !j.isPaid) p.debt else p.muted)
+                    }
+                    Text(euro(j.price), style = Type.body.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold), color = if (j.isReturned && !j.isPaid) p.debt else p.ink)
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(euro(j.price), style = Type.body.copy(fontWeight = FontWeight.ExtraBold), color = p.ink)
-                    Text(if (j.isPaid) "payée" else if (j.isReturned) "rendue, non payée" else "pas encore rendue", style = Type.label, color = if (j.isPaid) p.fait else if (j.isReturned) p.paye else p.muted)
-                }
+                HorizontalDivider(color = p.line)
             }
         }
         if (detail != null) item {
-            SecondaryButton("Supprimer le client", Modifier.fillMaxWidth().padding(top = 16.dp), color = p.paye) { confirmDelete = true }
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                detail.email?.let { Text(it, style = Type.small, color = p.muted) }
+                if (detail.linked) Text("Compte joueur lié : il voit ses poses sur le site.", style = Type.small, color = p.muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    if (detail.linked) LinkText("Délier le compte") { vm.unlinkCustomer(detail.id) } else LinkText("Lier un compte joueur") { sheet = "invite" }
+                    LinkText("Supprimer le client", p.debt) { confirmDelete = true }
+                }
+            }
         }
     }
 
     if (sheet != null && detail != null) {
-        ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = p.surface, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = p.bg, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             // Fiche enregistrée : retour à la liste, déjà rechargée.
             if (sheet == "edit") CustomerEditSheet(vm, detail) { sheet = null; onBack() } else InviteSheet(vm, detail) { sheet = null }
         }
@@ -270,74 +257,87 @@ private fun TensionCurve(values: List<Double>) {
 fun StockScreen(vm: AppViewModel) {
     val p = LocalPalette.current
     LaunchedEffect(Unit) { vm.loadStock() }
-    val reels = vm.stock
     var open by remember { mutableStateOf<Int?>(null) }
+    var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Reel?>(null) }
     var creating by remember { mutableStateOf(false) }
-    LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            ScreenHeader("${reels?.count { it.isInStock } ?: 0} cordages en vente", "Stock") {
-                IconButton(onClick = { creating = true }) { Icon(Icons.Outlined.Add, "Nouvelle référence", tint = p.ink) }
-            }
-        }
+    // Ce qui manque bientôt d'abord ; les cordages retirés de la vente à la fin.
+    val reels = vm.stock?.sortedWith(compareBy({ !it.isInStock }, { it.remaining == null }, { it.remaining }))
+    val urgent = reels?.firstOrNull()?.takeIf { it.isInStock && it.remaining != null && it.remaining < 5 }
+    LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
+        item { ScreenHeader(null, "Stock") { SecondaryButton("Nouveau cordage") { creating = true } } }
         if (reels == null) item { Text("Chargement…", style = Type.body, color = p.muted) }
-        items(reels.orEmpty(), key = { it.id }) { ReelCard(it) { open = it.id } }
-        if (reels?.isEmpty() == true) item { PrimaryButton("+ Ajouter un cordage") { creating = true } }
+        if (urgent != null) item { UrgentReel(urgent, { adding = false; open = urgent.id }) { adding = true; open = urgent.id } }
+        items(reels.orEmpty().filter { it.id != urgent?.id }, key = { it.id }) { ReelRow(it) { adding = false; open = it.id } }
+        if (reels?.isEmpty() == true) item { PrimaryButton("Ajouter un premier cordage") { creating = true } }
     }
 
     if (open != null || editing != null || creating) {
         ModalBottomSheet(
             onDismissRequest = { open = null; editing = null; creating = false },
-            containerColor = p.surface, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = p.bg, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             when {
                 creating -> ReferenceSheet(vm, null) { creating = false }
                 editing != null -> ReferenceSheet(vm, editing) { editing = null }
-                else -> ReelSheet(vm, open!!, onEdit = { editing = it; open = null }) { open = null }
+                else -> ReelSheet(vm, open!!, adding, onEdit = { editing = it; open = null }) { open = null }
             }
         }
+    }
+}
+
+private fun Reel.ratio() = if (remainingCm != null && lengthCm > 0) remainingCm.toFloat() / lengthCm else 0f
+private fun Reel.poses() = "environ $remaining pose${if ((remaining ?: 0) > 1) "s" else ""}"
+private fun Reel.rupture(): String? = if (remaining == null || remaining == 0 || jobsPerWeek <= 0) null
+    else "Rupture vers le ${LocalDate.now().plusDays((remaining / jobsPerWeek * 7).toLong()).format(DateTimeFormatter.ofPattern("d MMMM", Locale.FRENCH))}"
+
+@Composable
+private fun Metres(cm: Int, size: androidx.compose.ui.unit.TextUnit, color: androidx.compose.ui.graphics.Color, unit: androidx.compose.ui.graphics.Color) {
+    Row {
+        Text(metresValue(cm), style = Type.title.copy(fontSize = size, lineHeight = size), color = color, modifier = Modifier.alignByBaseline(), maxLines = 1)
+        Text(" m", style = Type.name, color = unit, modifier = Modifier.alignByBaseline())
     }
 }
 
 @Composable
-private fun ReelCard(r: Reel, onClick: () -> Unit) {
+private fun UrgentReel(r: Reel, onOpen: () -> Unit, onAdd: () -> Unit) {
     val p = LocalPalette.current
-    val ratio = if (r.remainingCm != null && r.lengthCm > 0) r.remainingCm.toFloat() / r.lengthCm else null
-    val low = r.remaining != null && r.remaining < 5
-    val color = if (low) p.paye else p.fait
-    val sweep by animateFloatAsState((ratio ?: 0f) * 360f, tween(700), label = "ring")
-    Row(
-        Modifier.fillMaxWidth().background(p.surface).border(1.dp, p.line).clickable(onClick = onClick).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                val stroke = 9f
-                val arc = Size(size.width - stroke, size.height - stroke)
-                val topLeft = Offset(stroke / 2, stroke / 2)
-                drawArc(p.line, 0f, 360f, false, topLeft, arc, style = Stroke(stroke))
-                drawArc(color, -90f, sweep, false, topLeft, arc, style = Stroke(stroke, cap = StrokeCap.Round))
-            }
-            Text(r.remaining?.toString() ?: "—", style = Type.name, color = p.ink)
+    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(PanelShape).background(p.panel).clickable(onClick = onOpen).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(if (r.remaining == 0) "Rupture" else "Bientôt vide", style = Type.small.copy(fontWeight = FontWeight.Bold), color = p.panelDebt)
+            r.rupture()?.let { Text(it, style = Type.small, color = p.panelMuted) }
         }
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(r.name, style = Type.body.copy(fontWeight = FontWeight.Bold), color = if (r.isInStock) p.ink else p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val left = when {
-                r.remaining == null -> "Pas de bobine enregistrée"
-                r.remaining == 0 -> "Plus assez pour une pose (${metres(r.remainingCm ?: 0)})"
-                else -> "${metres(r.remainingCm ?: 0)} · environ ${r.remaining} pose${if (r.remaining > 1) "s" else ""}"
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(r.name.uppercase(), style = Type.big, color = p.onPanel)
+                Text("${r.sport ?: "Tous sports"} · ${r.poses()}", style = Type.small, color = p.panelMuted)
             }
-            Text(left, style = Type.small, color = if (low) p.paye else p.muted)
-            val weeks = if (r.remaining != null && r.jobsPerWeek > 0) r.remaining / r.jobsPerWeek else null
-            val rupture = weeks?.let { "Rupture vers le ${LocalDate.now().plusDays((it * 7).toLong()).format(DateTimeFormatter.ofPattern("d MMM", Locale.FRENCH))}" }
-            Text(listOfNotNull(rupture, r.costPerJob?.let { "coût ${euro(it)} / pose" }, if (!r.isInStock) "hors vente" else null).joinToString(" · ").ifBlank { "Pas encore utilisée" },
-                style = Type.label, color = p.muted)
+            Metres(r.remainingCm ?: 0, 54.sp, p.onPanel, p.panelMuted)
         }
-        Text(euro(r.price), style = Type.body.copy(fontWeight = FontWeight.ExtraBold), color = p.ink)
+        Gauge(r.ratio(), p.panelDebt, p.panelLine)
+        AccentButton("Ajouter une bobine", onClick = onAdd)
     }
 }
 
-// Même encadré que sur le site : période, sport, chiffres puis état des raquettes.
+@Composable
+private fun ReelRow(r: Reel, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val low = r.remaining != null && r.remaining < 5
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(r.name, style = Type.body.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold), color = if (r.isInStock) p.ink else p.muted)
+                Text(listOfNotNull(r.sport ?: "Tous sports", if (r.remaining != null) r.poses() else null, euro(r.price), if (r.isInStock) null else "hors vente").joinToString(" · "), style = Type.small, color = p.muted)
+            }
+            if (r.remainingCm != null) Metres(r.remainingCm, 36.sp, if (low) p.debt else p.ink, p.muted) else Text("Non suivi", style = Type.small, color = p.muted)
+        }
+        if (r.remainingCm != null) Gauge(r.ratio(), if (low) p.debt else p.fait, p.line)
+        Spacer(Modifier.height(6.dp))
+        HorizontalDivider(color = p.line)
+    }
+}
+
+// Même encadré que sur le site : période, sport, chiffres puis parcours des raquettes.
 @Composable
 fun StatsScreen(vm: AppViewModel, onOpenCustomer: (Int) -> Unit) {
     val p = LocalPalette.current
@@ -345,108 +345,122 @@ fun StatsScreen(vm: AppViewModel, onOpenCustomer: (Int) -> Unit) {
     LaunchedEffect(Unit) { vm.loadStats(StatsFilter()) }
     val s = vm.stats
     val filter = vm.statsFilter
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 40.dp)) {
-        ScreenHeader(PERIODS.firstOrNull { it.first == filter.period }?.let { if (it.first == "all") "Depuis le début" else "Sur ${it.second}" } ?: "Année ${filter.period}", "Stats")
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
+        ScreenHeader(null, "Stats")
         if (s == null) {
             Text("Chargement…", style = Type.body, color = p.muted)
             return@Column
         }
-        Panel(padding = 10.dp) {
+        Tabs(PERIODS + s.years.map { it.toString() to it.toString() }, filter.period) { vm.loadStats(filter.copy(period = it ?: "all")) }
+        Tabs(listOf<Pair<String?, String>>(null to "Tous") + SPORTS.map { it to it }, filter.sport) { vm.loadStats(filter.copy(sport = it)) }
+        Spacer(Modifier.height(12.dp))
+
+        val count = { key: String -> s.states.firstOrNull { it.state == key }?.count ?: 0 }
+        Panel(padding = 0.dp) {
             Column {
-                Chips(PERIODS + s.years.map { it.toString() to it.toString() }, filter.period) { vm.loadStats(filter.copy(period = it ?: "all")) }
-                Chips(listOf<Pair<String?, String>>(null to "Tous sports") + SPORTS.map { it to it }, filter.sport) { vm.loadStats(filter.copy(sport = it)) }
-                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Tile("${s.volume}", "Raquettes faites")
-                    Tile(euro(s.revenue), "Montant encaissé")
+                Column(Modifier.fillMaxWidth().background(p.panel).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Column {
+                        Text("Bénéfice", style = Type.body.copy(fontWeight = FontWeight.Bold), color = p.panelMuted)
+                        Text(euro(s.margin), style = Type.title.copy(fontSize = 64.sp, lineHeight = 66.sp), color = p.onPanel, maxLines = 1)
+                        Text("Encaissé moins ${euro(s.costs)} de cordage", style = Type.small, color = p.panelMuted)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Figure(euro(s.revenue), "Encaissé")
+                        Figure("${s.volume}", "Faites")
+                        Figure(euro(if (s.debt > 0) -s.debt else 0.0), "À encaisser", if (s.debt > 0) p.panelDebt else null)
+                    }
                 }
-                Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Tile(euro(s.margin), "Bénéfice", color = p.fait)
-                    Tile(euro(if (s.debt > 0) -s.debt else 0.0), "Solde à encaisser", color = if (s.debt > 0) p.paye else null)
+                Column(Modifier.padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 10.dp)) {
+                    Tabs(listOf(null to "Toutes ${count("todo") + count("done")}", "done" to "Faites ${count("done")}"), filter.state) { vm.loadStats(filter.copy(state = it)) }
+                    STATES.forEach { (key, label) ->
+                        val on = filter.state == key
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 46.dp).selectable(on, role = Role.Button) { vm.loadStats(filter.copy(state = if (on) null else key)) }
+                                .alpha(if (filter.state == null || on || filter.state == "done" && key != "todo") 1f else .55f),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            StateDot(key)
+                            Text(label, style = Type.body.copy(fontWeight = if (on) FontWeight.ExtraBold else FontWeight.SemiBold), color = p.ink, modifier = Modifier.weight(1f))
+                            Text("${count(key)}", style = Type.big, color = if (key == "returned-unpaid" && count(key) > 0) p.debt else p.ink)
+                        }
+                    }
                 }
-                Chips(listOf<Pair<String?, String>>(null to "Toutes ${s.states.filter { it.state == "todo" || it.state == "done" }.sumOf { it.count }}") + STATES.map { (key, label) -> key to "$label ${s.states.firstOrNull { it.state == key }?.count ?: 0}" }, filter.state) {
-                    vm.loadStats(filter.copy(state = it))
-                }
-                Text(listOfNotNull(
-                    if (s.average > 0) "Prix moyen ${euro(s.average)}" else null,
-                    "${s.customers} client${if (s.customers > 1) "s" else ""}",
-                    if (s.upcoming > 0) "${euro(s.upcoming)} à venir à la remise" else null,
-                ).joinToString(" · "), style = Type.small, color = p.muted)
             }
         }
+        Text(listOfNotNull(
+            if (s.average > 0) "Prix moyen ${euro(s.average)}" else null,
+            "${s.customers} client${if (s.customers > 1) "s" else ""}",
+            if (s.upcoming > 0) "${euro(s.upcoming)} à venir" else null,
+        ).joinToString(" · "), style = Type.small, color = p.muted, modifier = Modifier.padding(top = 10.dp))
+
         if (filter.state != null) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             s.jobs.forEach { j ->
-                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).background(p.surface).border(1.dp, p.line).clickable { onOpenCustomer(j.customerId) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).clickable { onOpenCustomer(j.customerId) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(j.customerName, style = Type.body.copy(fontWeight = FontWeight.Bold), color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(j.customerName, style = Type.body.copy(fontWeight = FontWeight.ExtraBold), color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${j.sport} · ${j.racket} · ${shortDate(j.createdAt)}", style = Type.small, color = p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(euro(j.price), style = Type.body.copy(fontWeight = FontWeight.ExtraBold), color = p.ink)
-                        if (j.dueCents > 0) Text("reste ${euroCents(j.dueCents)}", style = Type.label, color = if (j.isReturned) p.paye else p.muted)
+                        if (j.dueCents > 0) Text("reste ${euroCents(j.dueCents)}", style = Type.small, color = if (j.isReturned) p.debt else p.muted)
                     }
                 }
+                HorizontalDivider(color = p.line)
             }
             if (s.jobs.isEmpty()) Text("Aucune raquette avec ces filtres.", style = Type.small, color = p.muted)
-            if (s.total > s.jobs.size) Text("Les ${s.jobs.size} plus récentes sur ${s.total}.", style = Type.small, color = p.muted)
+            if (s.total > s.jobs.size) Text("Les ${s.jobs.size} plus récentes sur ${s.total}.", style = Type.small, color = p.muted, modifier = Modifier.padding(top = 8.dp))
         }
-        Spacer(Modifier.height(12.dp))
-        Chips(listOf(null to "Tous cordages", "shop" to "Atelier", "player" to "Joueur", "hybrid" to "Hybride"), filter.string) { vm.loadStats(filter.copy(string = it)) }
 
-        Spacer(Modifier.height(18.dp))
-        SectionTitle("Par sport", "${s.total} poses enregistrées")
-        if (s.sports.isEmpty()) Text("Aucune pose avec ces filtres.", style = Type.small, color = p.muted)
+        Spacer(Modifier.height(24.dp))
+        SectionTitle("Par sport")
+        if (s.sports.isEmpty()) Text("Aucune raquette avec ces filtres.", style = Type.small, color = p.muted)
+        val most = s.sports.maxOfOrNull { it.total } ?: 1
         s.sports.forEach { row ->
-            Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).background(p.surface).border(1.dp, p.line).padding(12.dp)) {
+            Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row {
-                    Text(row.sport.uppercase(), style = Type.name, color = p.ink, modifier = Modifier.weight(1f))
-                    Text("${row.total} poses", style = Type.body.copy(fontWeight = FontWeight.Bold), color = p.ink)
+                    Text(row.sport, style = Type.body.copy(fontWeight = FontWeight.ExtraBold), color = p.ink, modifier = Modifier.weight(1f))
+                    Text("${row.total}", style = Type.body.copy(fontWeight = FontWeight.ExtraBold), color = p.ink)
                 }
-                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Count(row.todo, "à corder", p.muted)
-                    Count(row.ready, "prêtes", p.fait)
-                    Count(row.returned, "rendues", p.rendu)
-                    Count(row.returnedUnpaid, "rendues non payées", p.paye)
-                }
-                if (row.due > 0) Text("Solde ${euro(-row.due)}", style = Type.small.copy(fontWeight = FontWeight.Bold), color = p.paye, modifier = Modifier.padding(top = 6.dp))
+                Gauge(row.total.toFloat() / most, p.fait, p.line)
+                if (row.returnedUnpaid > 0) Text("${row.returnedUnpaid} rendue${if (row.returnedUnpaid > 1) "s" else ""} non payée${if (row.returnedUnpaid > 1) "s" else ""}, ${euro(-row.due)}", style = Type.small, color = p.debt)
             }
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(28.dp))
         SectionTitle("Raquettes faites")
         TimeBars(s.timeline)
 
         if (s.week.size == 7) {
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(28.dp))
             SectionTitle("Rythme de la semaine", "Poses ajoutées par jour")
             WeekBars(s.week)
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(28.dp))
         SectionTitle("Cordages les plus posés")
+        Tabs(listOf(null to "Tous", "shop" to "Atelier", "player" to "Joueur", "hybrid" to "Hybride"), filter.string) { vm.loadStats(filter.copy(string = it)) }
         val top = s.reels.maxOfOrNull { it.volume }?.coerceAtLeast(1) ?: 1
         s.reels.forEach { r ->
-            Column(Modifier.padding(vertical = 5.dp)) {
+            Column(Modifier.padding(vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row {
                     Text(r.name, style = Type.small.copy(fontWeight = FontWeight.Bold), color = p.ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${r.volume} · ${euro(r.revenue)}", style = Type.small, color = p.muted)
                 }
-                Box(Modifier.fillMaxWidth().height(6.dp).background(p.surface2)) {
-                    Box(Modifier.fillMaxWidth(r.volume.toFloat() / top).fillMaxHeight().background(p.fait))
-                }
+                Gauge(r.volume.toFloat() / top, p.fait, p.line)
             }
         }
         if (s.reels.isEmpty()) Text("Aucun cordage posé sur cette période.", style = Type.small, color = p.muted)
     }
 }
 
+// Mêmes repères que le parcours du site ; le nom et le nombre accompagnent toujours la couleur.
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.Count(value: Int, label: String, color: androidx.compose.ui.graphics.Color) {
+private fun StateDot(state: String) {
     val p = LocalPalette.current
-    Column(Modifier.weight(1f)) {
-        Text("$value", style = Type.big, color = if (value > 0) color else p.line)
-        Text(label, style = Type.label, color = p.muted, maxLines = 2)
-    }
+    val color = when (state) { "todo" -> p.paye; "ready-unpaid", "ready-paid" -> p.fait; "returned-unpaid" -> p.rendu; else -> p.ink }
+    val filled = state != "todo" && state != "ready-unpaid"
+    Box(Modifier.size(16.dp).clip(CircleShape).background(if (filled) color else androidx.compose.ui.graphics.Color.Transparent).border(3.dp, color, CircleShape))
 }
 
 @Composable
@@ -486,44 +500,33 @@ private fun TimeBars(points: List<TimePoint>) {
 }
 
 @Composable
-fun SettingsScreen(vm: AppViewModel, onExport: () -> Unit) {
+fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onExport: () -> Unit) {
     val p = LocalPalette.current
     val user = vm.overview?.user
-    var price by remember(user?.laborPrice) { mutableStateOf(user?.laborPrice ?: 12.0) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 40.dp)) {
+    var price by remember(user?.laborPrice) { mutableStateOf(user?.laborPrice?.let { fmtMoney((it * 100).roundToInt()) } ?: "") }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        BackRow("Plan", onBack)
         ScreenHeader(vm.session.username, "Réglages")
+        ReadyMessageSettings(vm)
         Panel {
-            Column {
-                Text("Prix de la pose", style = Type.label, color = p.muted)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                    Stepper(euro(price).replace("€", "").trim(), Modifier.weight(1f), unit = "€") { price = (price + it * 2).coerceIn(0.0, 100.0) }
-                    Box(Modifier.width(110.dp).height(52.dp).background(if (price != user?.laborPrice) p.ink else p.line)
-                        .clickable(enabled = price != user?.laborPrice) { vm.setLaborPrice(price) }, contentAlignment = Alignment.Center) {
-                        Text("Enregistrer", style = Type.small.copy(fontWeight = FontWeight.ExtraBold), color = if (price != user?.laborPrice) p.bg else p.muted)
-                    }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("PRIX DE LA POSE", style = Type.name, color = p.ink)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val value = price.replace(',', '.').toDoubleOrNull()
+                    Field("Prix (€), hors cordage", price, { price = it }, Modifier.weight(1f), KeyboardType.Decimal)
+                    PrimaryButton("Enregistrer", Modifier.padding(top = 6.dp), enabled = value != null && value != user?.laborPrice) { value?.let { vm.setLaborPrice(it) } }
                 }
-                Text("Le cordage s'ajoute au prix de la pose.", style = Type.small, color = p.muted, modifier = Modifier.padding(top = 6.dp))
             }
         }
-        Spacer(Modifier.height(10.dp))
         LengthSettings(vm)
-        Spacer(Modifier.height(10.dp))
         Panel {
             Column {
-                Text("Thème", style = Type.label, color = p.muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                    listOf("system" to "Auto", "light" to "Jour", "dark" to "Nuit").forEach { (key, label) ->
-                        FilterChip(vm.theme == key, { vm.setThemeMode(key) }, { Text(label) },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = p.ink, selectedLabelColor = p.bg))
-                    }
-                }
+                Text("THÈME", style = Type.name, color = p.ink)
+                Tabs(listOf("system" to "Auto", "light" to "Jour", "dark" to "Nuit"), vm.theme) { vm.setThemeMode(it ?: "system") }
             }
         }
-        Spacer(Modifier.height(10.dp))
         AccountSettings(vm, onExport)
-        Spacer(Modifier.height(10.dp))
         Text("Connecté à ${vm.session.server}", style = Type.small, color = p.muted)
-        Spacer(Modifier.height(10.dp))
-        SecondaryButton("Se déconnecter", Modifier.fillMaxWidth(), color = p.paye) { vm.logout() }
+        SecondaryButton("Se déconnecter", Modifier.fillMaxWidth(), color = p.debt) { vm.logout() }
     }
 }

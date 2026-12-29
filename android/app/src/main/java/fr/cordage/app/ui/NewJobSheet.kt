@@ -8,7 +8,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -24,9 +38,6 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,7 +74,7 @@ private const val PLAYER = -1
 // Création (job == null) ou modification d'une pose existante.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onSubmit: (NewJob, (String) -> Unit) -> Unit) {
+fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onClose: () -> Unit = {}, onSubmit: (NewJob, (String) -> Unit) -> Unit) {
     val p = LocalPalette.current
     val start = prefill ?: job?.let { j -> overview.customers.firstOrNull { it.id == j.customerId } }
     var newClient by remember { mutableStateOf(start == null) }
@@ -77,13 +88,17 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onSubmi
     val strings = overview.strings + listOfNotNull(job?.stringId, job?.crossStringId)
         .filter { id -> overview.strings.none { it.id == id } }
         .map { StringOption(it, "Cordage hors stock", 0.0) }
+    // Cordage proposé d'office : un du même sport avec assez de longueur, sinon un cordage tous sports.
+    fun suggested(forSport: String): Int = strings
+        .filter { (it.sport == forSport || it.sport == null) && (it.longestCm == null || it.longestCm >= (overview.lengths[forSport]?.fullCm ?: 0)) }
+        .minByOrNull { if (it.sport == forSport) 0 else 1 }?.id ?: PLAYER
     fun known(id: Int?) = id?.takeIf { i -> strings.any { it.id == i } }
     var mainsString by remember {
         mutableStateOf(
             when {
-                job != null -> if (job.stringSource == "player") PLAYER else known(job.stringId) ?: strings.firstOrNull()?.id ?: PLAYER
+                job != null -> if (job.stringSource == "player") PLAYER else known(job.stringId) ?: suggested(sport)
                 start?.lastStringSource == "player" -> PLAYER
-                else -> known(start?.lastStringId) ?: strings.firstOrNull()?.id ?: PLAYER
+                else -> known(start?.lastStringId) ?: suggested(sport)
             }
         )
     }
@@ -131,19 +146,20 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onSubmi
     val total = if (job?.priceLocked == true) job.price else maxOf(0.0, ((quote - discountValue) * 100).roundToInt() / 100.0)
     val credit = customer?.takeIf { job == null && !newClient }?.balanceCents?.coerceAtLeast(0) ?: 0
     val tension = if (crosses == null) fmt(mains) else "${fmt(mains)}/${fmt(crosses!!)}"
-    val segColors = SegmentedButtonDefaults.colors(activeContainerColor = p.ink, activeContentColor = p.bg, inactiveContainerColor = p.bg, inactiveContentColor = p.ink, activeBorderColor = p.ink, inactiveBorderColor = p.line)
+    var extras by remember { mutableStateOf(discount.isNotEmpty()) }
 
-    Column(Modifier.verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-        SheetTitle(if (job == null) "Nouvelle pose" else "Modifier la pose")
-
-        Label("Client")
-        if (job == null) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                SegmentedButton(newClient, { newClient = true; customer = null }, SegmentedButtonDefaults.itemShape(0, 2), colors = segColors) { Text("Nouveau client") }
-                SegmentedButton(!newClient, { newClient = false }, SegmentedButtonDefaults.itemShape(1, 2), colors = segColors) { Text("Client existant") }
-            }
-            Spacer(Modifier.height(8.dp))
+    Column(Modifier.fillMaxSize().imePadding()) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 20.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text((if (job == null) "Nouvelle pose" else "Modifier la pose").uppercase(), style = Type.title.copy(fontSize = 32.sp), color = p.ink)
+            IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, "Fermer", tint = p.ink) }
         }
+
+        if (job == null) Tabs(listOf("new" to "Nouveau client", "known" to "Client existant"), if (newClient) "new" else "known") {
+            newClient = it == "new"
+            if (newClient) customer = null
+        } else Label("Client")
+        Spacer(Modifier.height(8.dp))
         if (newClient) {
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), placeholder = { Text("Prénom et nom") }, singleLine = true, colors = fieldColors(),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
@@ -163,10 +179,19 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onSubmi
             if (customer != null && job == null) Text("Prérempli avec sa dernière pose.", style = Type.label, color = p.fait, modifier = Modifier.padding(top = 6.dp))
         }
 
-        Gap(); Label("Sport")
-        Chips(SPORTS.map { it to it }, sport) { sport = it ?: sport }
-
         Gap(); Label("Raquette")
+        Tabs(SPORTS.map { it to it }, sport) {
+            if (it == null || it == sport) return@Tabs
+            sport = it
+            // Changer de sport change la tension et le cordage habituels, sauf pour une pose qu'on modifie.
+            if (job == null) {
+                mains = parseTension(null, it).first; crosses = null
+                hybrid = false; crossString = null
+                if (mainsString != PLAYER) mainsString = suggested(it)
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             var openBrand by remember { mutableStateOf(false) }
             val brandMatches = overview.brands.filter { it.contains(brand.trim(), ignoreCase = true) }.take(8)
@@ -180,8 +205,16 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onSubmi
             OutlinedTextField(model, { model = it }, Modifier.weight(1.2f), placeholder = { Text("Modèle") }, singleLine = true, colors = fieldColors())
         }
 
-        Gap(); Label(if (hybrid) "Cordage des montants" else "Cordage")
-        StringPicker(strings, mainsString, exclude = null, cutCm = if (hybrid) cuts?.mainsCm else cuts?.fullCm) { mainsString = it }
+        Gap(); Label(if (crosses == null) "Tension" else "Tension, montants puis travers")
+        TensionStepper(fmt(mains)) { mains = (mains + it).coerceIn(5.0, 40.0) }
+        if (crosses != null) {
+            Spacer(Modifier.height(8.dp))
+            TensionStepper(fmt(crosses!!)) { crosses = (crosses!! + it).coerceIn(5.0, 40.0) }
+        }
+        LinkText(if (crosses == null) "Tension différente en travers" else "Même tension partout") { crosses = if (crosses == null) mains - 1 else null }
+
+        Spacer(Modifier.height(6.dp)); Label(if (hybrid) "Cordage des montants" else "Cordage")
+        StringPicker(strings, sport, mainsString, exclude = null, cutCm = if (hybrid) cuts?.mainsCm else cuts?.fullCm) { mainsString = it }
         if (mainsString == PLAYER) {
             Spacer(Modifier.height(6.dp))
             Field("Nom du cordage (facultatif)", mainsPlayerName, { mainsPlayerName = it })
@@ -193,32 +226,20 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onSubmi
         }
         if (hybrid) {
             Label("Cordage des travers")
-            StringPicker(strings, crossString, exclude = mainsString.takeIf { it != PLAYER }, cutCm = cuts?.crossesCm) { crossString = it }
+            StringPicker(strings, sport, crossString, exclude = mainsString.takeIf { it != PLAYER }, cutCm = cuts?.crossesCm) { crossString = it }
             if (crossString == PLAYER) {
                 Spacer(Modifier.height(6.dp))
                 Field("Nom du cordage travers (facultatif)", crossPlayerName, { crossPlayerName = it })
             }
         }
 
-        Gap(); Label(if (crosses == null) "Tension" else "Tension (montants / travers)")
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Stepper(fmt(mains), Modifier.weight(1f)) { mains = (mains + it).coerceIn(5.0, 40.0) }
-            if (crosses != null) {
-                Text("/", style = Type.big, color = p.muted)
-                Stepper(fmt(crosses!!), Modifier.weight(1f)) { crosses = (crosses!! + it).coerceIn(5.0, 40.0) }
-            }
-        }
-        Text(if (crosses == null) "+ tension différente aux travers" else "Même tension partout", style = Type.label, color = p.rendu,
-            modifier = Modifier.padding(top = 6.dp).clickable { crosses = if (crosses == null) mains - 1 else null })
+    }
 
-        Gap()
-        if (job?.priceLocked == true) {
-            Text("Prix figé : la pose est déjà payée ou rendue.", style = Type.small, color = p.muted)
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field("Remise (€)", discount, { discount = it }, Modifier.weight(1f), KeyboardType.Decimal)
-                if (job == null) Field("Déjà payé (€)", received, { received = it }, Modifier.weight(1f), KeyboardType.Decimal)
-            }
+    // Le total et le bouton restent visibles pendant toute la saisie.
+    Column(Modifier.fillMaxWidth().background(p.surface).padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (extras && job?.priceLocked != true) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Field("Remise (€)", discount, { discount = it }, Modifier.weight(1f), KeyboardType.Decimal)
+            if (job == null) Field("Déjà payé (€)", received, { received = it }, Modifier.weight(1f), KeyboardType.Decimal)
         }
         if (credit > 0) {
             Row(Modifier.fillMaxWidth().clickable { applyCredit = !applyCredit }, verticalAlignment = Alignment.CenterVertically) {
@@ -226,19 +247,14 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onSubmi
                 Text("Utiliser son crédit (${euroCents(minOf(credit, (total * 100).roundToInt()))})", style = Type.small.copy(fontWeight = FontWeight.Bold), color = p.ink)
             }
         }
-
-        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                if (sameStrings) "Prix enregistré" + (if (discountValue > 0 && job?.priceLocked != true) " − remise" else "")
-                else "Pose ${euro(overview.user.laborPrice)}" + (if (stringsPrice > 0) " + cordage ${euro(stringsPrice)}" else "") + (if (hybrid) " (½ + ½)" else "") +
-                    (if (discountValue > 0 && job?.priceLocked != true) " − remise" else ""),
-                style = Type.small, color = p.muted, modifier = Modifier.weight(1f),
-            )
-            Text(euro(total), style = Type.title.copy(fontSize = Type.big.fontSize), color = p.ink)
+        error?.let { Text(it, style = Type.small.copy(fontWeight = FontWeight.Bold), color = p.debt) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        Column {
+            Text(euro(total), style = Type.title.copy(fontSize = 38.sp), color = p.ink)
+            if (job?.priceLocked == true) Text("Prix figé", style = Type.small, color = p.muted)
+            else if (!extras) LinkText(if (job == null) "Remise, acompte" else "Remise", p.muted) { extras = true }
         }
-        error?.let { Text(it, style = Type.label, color = p.paye, modifier = Modifier.padding(bottom = 10.dp)) }
-
-        PrimaryButton(if (sending) "Enregistrement…" else if (job == null) "Ajouter au plan · $tension kg" else "Enregistrer", enabled = !sending) {
+        PrimaryButton(if (sending) "Enregistrement…" else if (job == null) "Ajouter au plan" else "Enregistrer", Modifier.weight(1f), enabled = !sending) {
             val parts = name.trim().split(Regex("\\s+"))
             val first = if (newClient) parts.firstOrNull().orEmpty() else customer?.firstName.orEmpty()
             error = when {
@@ -271,30 +287,57 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onSubmi
                 ),
             ) { error = it; sending = false }
         }
+        }
+    }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+// Les cordages du sport d'abord ; trois suffisent le plus souvent, le reste s'ouvre à la demande.
 @Composable
-private fun StringPicker(strings: List<StringOption>, selected: Int?, exclude: Int?, cutCm: Int?, onSelect: (Int) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val current = strings.firstOrNull { it.id == selected }
-    val text = when {
-        selected == PLAYER -> "Bobine du joueur"
-        current != null -> "${current.name} · ${euro(current.price)}"
-        else -> "Choisir…"
-    }
-    ExposedDropdownMenuBox(open, { open = it }) {
-        OutlinedTextField(text, {}, Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable), readOnly = true, singleLine = true,
-            colors = fieldColors(), trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) })
-        ExposedDropdownMenu(open, { open = false }) {
-            strings.filter { it.id != exclude }.forEach { s ->
-                val tooShort = s.longestCm != null && cutCm != null && s.longestCm < cutCm
-                val left = s.longestCm?.let { " · ${metres(it)}${if (tooShort) ", trop court" else ""}" } ?: ""
-                DropdownMenuItem(text = { Text("${s.name}$left · ${euro(s.price)}") }, enabled = !tooShort || s.id == selected, onClick = { onSelect(s.id); open = false })
-            }
-            DropdownMenuItem(text = { Text("Bobine du joueur") }, onClick = { onSelect(PLAYER); open = false })
+private fun StringPicker(strings: List<StringOption>, sport: String, selected: Int?, exclude: Int?, cutCm: Int?, onSelect: (Int) -> Unit) {
+    val p = LocalPalette.current
+    var all by remember { mutableStateOf(false) }
+    fun tooShort(s: StringOption) = s.longestCm != null && cutCm != null && s.longestCm < cutCm
+    val initial = remember(sport, exclude) { selected }
+    val sorted = strings.filter { it.id != exclude }.sortedWith(compareBy({ it.id != initial }, { tooShort(it) }, { it.sport != sport }, { it.sport != null }, { it.name }))
+    val shown = if (all) sorted else sorted.filterIndexed { i, s -> i < 3 || s.id == selected }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        shown.forEach { s ->
+            val short = tooShort(s)
+            StringRow(s.name, s.longestCm?.let { if (short) "${metres(it)}, trop court" else "${metres(it)} restants" }, euro(s.price), s.id == selected, !short || s.id == selected) { onSelect(s.id) }
         }
+        StringRow("Cordage du joueur", null, euro(0.0), selected == PLAYER, true) { onSelect(PLAYER) }
+        if (!all && sorted.size > shown.size) LinkText("Voir ${sorted.size - shown.size} autre${if (sorted.size - shown.size > 1) "s" else ""} cordage${if (sorted.size - shown.size > 1) "s" else ""}", p.ink) { all = true }
+    }
+}
+
+@Composable
+private fun StringRow(name: String, detail: String?, price: String, on: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(ButtonShape).background(if (on) p.surface else p.bg)
+            .border(if (on) 2.dp else 1.dp, if (on) p.ink else p.line, ButtonShape)
+            .selectable(on, enabled, Role.RadioButton, onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(name, style = Type.body.copy(fontWeight = FontWeight.ExtraBold), color = if (enabled) p.ink else p.muted)
+            if (detail != null) Text(detail, style = Type.small, color = p.muted)
+        }
+        Text(price, style = Type.body.copy(fontWeight = FontWeight.ExtraBold), color = if (enabled) p.ink else p.muted)
+    }
+}
+
+@Composable
+private fun TensionStepper(value: String, onStep: (Double) -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().height(80.dp).clip(PanelShape).background(p.panel), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(84.dp).fillMaxHeight().clickable(role = Role.Button) { onStep(-0.5) }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Remove, "Baisser de 0,5 kg", tint = p.onPanel, modifier = Modifier.size(30.dp)) }
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
+            Text(value.replace('.', ','), style = Type.title.copy(fontSize = 58.sp, lineHeight = 60.sp), color = p.onPanel, modifier = Modifier.alignByBaseline())
+            Text(" kg", style = Type.big, color = p.panelMuted, modifier = Modifier.alignByBaseline())
+        }
+        Box(Modifier.width(84.dp).fillMaxHeight().clickable(role = Role.Button) { onStep(0.5) }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Add, "Monter de 0,5 kg", tint = p.onPanel, modifier = Modifier.size(30.dp)) }
     }
 }
 

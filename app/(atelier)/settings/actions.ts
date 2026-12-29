@@ -6,6 +6,7 @@ import { db } from '@/lib/db'
 import { ActionError, runAction } from '@/lib/action-result'
 import { renewSessionCookie } from '@/lib/session-token'
 import { SPORTS, parsePasswordChangeInput, parsePricingSettingsInput, parseProfileSettingsInput } from '@/lib/domain'
+import { parseReadyMessage } from '@/lib/ready-message'
 import { parseLengthsInput } from '@/lib/string-lengths'
 import { revalidatePath } from 'next/cache'
 
@@ -56,6 +57,21 @@ export async function updateStringingLengths(formData: FormData) {
         revalidatePath('/settings')
         revalidatePath('/dashboard')
         revalidatePath('/stock')
+    })
+}
+
+export async function updateReadyMessage(formData: FormData) {
+    const { id: userId } = await requireRole('stringer')
+
+    return runAction(async () => {
+        const parsed = parseReadyMessage(formData.get('readyMessage'))
+        if (!parsed.ok) throw new ActionError(parsed.error)
+
+        await db.user.update({ where: { id: userId }, data: { readyMessage: parsed.data } })
+
+        revalidatePath('/settings')
+        revalidatePath('/dashboard')
+        revalidatePath('/clients', 'layout')
     })
 }
 

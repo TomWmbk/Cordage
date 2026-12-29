@@ -12,7 +12,7 @@ import { ReferenceForm } from '@/components/reference-form'
 import { cancelInvite, inviteClient, unlinkClient } from '@/app/(atelier)/demandes/actions'
 
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
-    const { id: userId } = await requireRole('stringer')
+    const { id: userId, readyMessage } = await requireRole('stringer')
     const customerId = Number((await params).id)
     if (!Number.isSafeInteger(customerId) || customerId <= 0) notFound()
 
@@ -82,7 +82,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                 ) : (
                     <div className="space-y-4">
                         {customer.jobs.map((job) => (
-                            <JobRow key={job.id} job={{
+                            <JobRow key={job.id} readyTemplate={readyMessage} job={{
                                 ...job,
                                 createdAt: job.createdAt.toISOString(),
                                 customer: {

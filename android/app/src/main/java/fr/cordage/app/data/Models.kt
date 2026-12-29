@@ -9,7 +9,7 @@ data class LoginData(val token: String, val cookieName: String, val username: St
 data class SportLengths(val fullCm: Int, val mainsCm: Int, val crossesCm: Int)
 
 @Serializable
-data class UserInfo(val username: String, val email: String? = null, val laborPrice: Double, val reference: String? = null)
+data class UserInfo(val username: String, val email: String? = null, val laborPrice: Double, val reference: String? = null, val readyTemplate: String = "", val readyFields: List<String> = emptyList())
 
 @Serializable
 data class Job(
@@ -67,7 +67,7 @@ data class Customer(
 }
 
 @Serializable
-data class StringOption(val id: Int, val name: String, val price: Double, val remaining: Int? = null, val longestCm: Int? = null)
+data class StringOption(val id: Int, val name: String, val price: Double, val remaining: Int? = null, val longestCm: Int? = null, val sport: String? = null)
 
 @Serializable
 data class Overview(
@@ -83,6 +83,7 @@ data class Overview(
 @Serializable
 data class HistoryJob(
     val id: Int,
+    val sport: String = "",
     val createdAt: String,
     val tension: String,
     val racket: String,

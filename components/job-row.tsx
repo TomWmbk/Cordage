@@ -9,7 +9,7 @@ import Link from 'next/link'
 import { DeleteJobButton } from '@/components/delete-job-button'
 import { cn, onFormSubmit } from '../lib/utils'
 import { canToggleJobStatus, customerDisplayName, formatEuros, jobStringLabel, whatsappLink, type JobStatusField } from '@/lib/domain'
-import { racketReadyMessage } from '@/lib/notifications'
+import { renderReadyMessage } from '@/lib/ready-message'
 import { JOB_STATE_LABELS, jobState, type JobState } from '@/lib/activity-stats'
 import { useSession } from 'next-auth/react'
 import { useState, useTransition } from 'react'
@@ -23,6 +23,7 @@ const STATE_STYLES: Record<JobState, { dot: string; text: string }> = {
 }
 
 interface JobRowProps {
+    readyTemplate: string | null
     job: {
         id: number
         customer: {
@@ -49,7 +50,7 @@ interface JobRowProps {
     }
 }
 
-export function JobRow({ job }: JobRowProps) {
+export function JobRow({ job, readyTemplate }: JobRowProps) {
     const [isPending, startTransition] = useTransition()
     const [error, setError] = useState('')
     const [notice, setNotice] = useState('')
@@ -57,7 +58,7 @@ export function JobRow({ job }: JobRowProps) {
     const payment = paymentForJob(job)
     const { data: session } = useSession()
     const readyLink = job.isDone && !job.isReturned && job.customer.phone
-        ? whatsappLink(job.customer.phone, racketReadyMessage({
+        ? whatsappLink(job.customer.phone, renderReadyMessage(readyTemplate, {
             ...job,
             dueCents: payment.dueCents,
             customerFirstName: job.customer.firstName,

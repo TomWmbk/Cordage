@@ -10,7 +10,7 @@ import { pageStyles } from '@/lib/styles'
 
 const ALL: JobFilter = { period: 'all' }
 
-export function ActiveJobs({ jobs, activeJobs }: { jobs: ReportJob[]; activeJobs: (ActivityJob & ComponentProps<typeof JobRow>['job'])[] }) {
+export function ActiveJobs({ jobs, activeJobs, readyTemplate }: { readyTemplate: string | null; jobs: ReportJob[]; activeJobs: (ActivityJob & ComponentProps<typeof JobRow>['job'])[] }) {
     const [filter, setFilter] = useState(ALL)
     const visible = filterJobs(activeJobs, filter)
     const stats = activityStats(jobs, filter)
@@ -37,7 +37,7 @@ export function ActiveJobs({ jobs, activeJobs }: { jobs: ReportJob[]; activeJobs
                         {!activeJobs.length && <p className="mt-2">La prochaine raquette apparaîtra ici.</p>}
                     </div>
                 ) : (
-                    <div className="space-y-4">{visible.map((job) => <JobRow key={job.id} job={job} />)}</div>
+                    <div className="space-y-4">{visible.map((job) => <JobRow key={job.id} job={job} readyTemplate={readyTemplate} />)}</div>
                 )}
                 {closed > 0 && <p className="mt-4 text-sm text-muted">{closed} raquette{closed > 1 ? 's' : ''} rendue{closed > 1 ? 's' : ''} et payée{closed > 1 ? 's' : ''}, à retrouver dans les <Link href="/stats" className="font-semibold underline underline-offset-4">stats</Link>.</p>}
             </section>

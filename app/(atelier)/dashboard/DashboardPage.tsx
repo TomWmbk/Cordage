@@ -19,7 +19,7 @@ export default async function DashboardPage({
 }: {
     searchParams: Promise<{ edit?: string | string[] }>
 }) {
-    const { id: userId, laborPrice } = await requireRole('stringer')
+    const { id: userId, laborPrice, readyMessage } = await requireRole('stringer')
     const brands = await getRacketBrands(userId)
     const editId = Number((await searchParams).edit)
 
@@ -86,7 +86,7 @@ export default async function DashboardPage({
                 <NewJobForm brands={brands} key={editingJob?.id ?? 'new'} stringReferences={stringReferences} lengths={lengths} laborPrice={laborPrice} editingJob={editingJob} />
             </section>
 
-            <ActiveJobs jobs={jobs} activeJobs={activeJobs.map((job) => ({ ...job, createdAt: job.createdAt.toISOString() }))} />
+            <ActiveJobs readyTemplate={readyMessage} jobs={jobs} activeJobs={activeJobs.map((job) => ({ ...job, createdAt: job.createdAt.toISOString() }))} />
         </main>
     )
 }
