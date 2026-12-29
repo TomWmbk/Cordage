@@ -1,17 +1,8 @@
 import { NextResponse } from 'next/server'
-import { encode } from 'next-auth/jwt'
 import bcrypt from 'bcryptjs'
 import { db } from '@/lib/db'
 import { loginLookups } from '@/lib/domain'
-
-// L'app Android renvoie ce jeton dans le cookie de session NextAuth :
-// les server actions du site s'appliquent alors telles quelles.
-export const SESSION_MAX_AGE = 30 * 24 * 60 * 60
-
-export function sessionCookieName() {
-    const secure = process.env.NEXTAUTH_URL?.startsWith('https://') ?? false
-    return `${secure ? '__Secure-' : ''}next-auth.session-token`
-}
+import { sessionToken } from '@/lib/session-token'
 
 export async function mobileLogin(identifier: unknown, password: unknown) {
     if (typeof identifier !== 'string' || typeof password !== 'string' || !identifier.trim() || !password) return null
@@ -20,11 +11,7 @@ export async function mobileLogin(identifier: unknown, password: unknown) {
         const user = await db.user.findFirst({ where })
         if (!user) continue
         if (!(await bcrypt.compare(password, user.password))) return null
-        const token = await encode({
-            token: { id: String(user.id), name: user.username, email: user.email, role: user.role },
-            secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || '',
-            maxAge: SESSION_MAX_AGE,
-        })
+        const token = await sessionToken(user)
         return { token, user }
     }
     return null

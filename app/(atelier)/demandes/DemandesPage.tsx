@@ -4,8 +4,9 @@ import { PageIntro } from '@/components/page-intro'
 import { ActionButton } from '@/components/action-button'
 import { LinkRequestCard } from '@/components/link-request-card'
 import { requireRole } from '@/lib/auth'
+import { describeRequest, requestReferenceIds } from '@/lib/stringing-requests'
 import { pageStyles } from '@/lib/styles'
-import { calculateJobPrice, customerDisplayName, formatEuros, formatUserReference, matchingCustomers } from '@/lib/domain'
+import { customerDisplayName, formatEuros, formatUserReference, matchingCustomers } from '@/lib/domain'
 import { acceptStringingRequest, cancelInvite, declineStringingRequest } from './actions'
 
 export default async function DemandesPage() {
@@ -33,12 +34,10 @@ export default async function DemandesPage() {
         }),
     ])
 
-    const referenceIds = stringingRequests.flatMap((request) => request.stringReferenceId ?? [])
     const references = await db.stringReference.findMany({
-        where: { userId: stringer.id, id: { in: referenceIds } },
+        where: { userId: stringer.id, id: { in: requestReferenceIds(stringingRequests) } },
         select: { id: true, brand: true, model: true, gauge: true, price: true, isInStock: true },
     })
-    const referenceById = new Map(references.map((reference) => [reference.id, reference]))
 
     return (
         <main className={pageStyles.container}>
@@ -58,11 +57,7 @@ export default async function DemandesPage() {
                 ) : (
                     <div className="space-y-4">
                         {stringingRequests.map((request) => {
-                            const reference = request.stringReferenceId ? referenceById.get(request.stringReferenceId) : undefined
-                            const stringLabel = request.stringSource === 'player'
-                                ? `Cordage du client${request.playerStringName ? ` · ${request.playerStringName}` : ''}`
-                                : reference ? [reference.brand, reference.model, reference.gauge].filter(Boolean).join(' ') : 'Cordage atelier supprimé'
-                            const estimate = calculateJobPrice({ laborPrice: stringer.laborPrice, stringPrice: reference?.price ?? null, stringSource: request.stringSource === 'player' ? 'player' : 'shop', discount: 0 })
+                            const { label, estimate } = describeRequest(request, references, stringer.laborPrice)
                             return (
                                 <article key={request.id} className="flex flex-col gap-4 border border-line bg-surface p-4 md:flex-row md:items-center md:justify-between">
                                     <div className="min-w-0">
@@ -71,7 +66,7 @@ export default async function DemandesPage() {
                                             {request.sport} · Raquette {[request.racketBrand, request.racketModel].filter(Boolean).join(' ')} · {request.tension} kg
                                         </p>
                                         <p className="text-xs text-muted">
-                                            {stringLabel}{reference && !reference.isInStock ? ' (plus en stock)' : ''} · {formatEuros(estimate)} · {request.createdAt.toLocaleDateString('fr-FR')}
+                                            {label} · {formatEuros(estimate)} · {request.createdAt.toLocaleDateString('fr-FR')}
                                         </p>
                                         {request.message && <p className="mt-2 border-l-2 border-acid pl-3 text-sm italic text-muted">« {request.message} »</p>}
                                     </div>

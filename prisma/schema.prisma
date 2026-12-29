@@ -46,6 +46,7 @@ model User {
   phone     String?
   email     String?
   password  String   // Hashed password
+  sessionVersion Int @default(0) // Augmente au changement de mot de passe : les anciens jetons sont refusés
   role      String   @default("stringer") // "stringer" or "player"
   laborPrice Float   @default(10)
   racketBrands RacketBrand[]
@@ -202,6 +203,10 @@ model StringingRequest {
   stringSource      String    // "shop" | "player"
   stringReferenceId Int?
   playerStringName  String?
+  // Hybride : cordage des travers, null si un seul cordage.
+  crossStringSource       String?
+  crossStringReferenceId  Int?
+  crossPlayerStringName   String?
   message           String?
   status            String    @default("pending") // pending | accepted | declined | cancelled
   jobId             Int?

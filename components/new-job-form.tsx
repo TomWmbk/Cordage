@@ -6,11 +6,11 @@ import { createJob, getCustomers, updateJob } from '@/app/actions'
 import { Button } from '@/components/button'
 import { Input } from '@/components/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/card'
-import { Search, X, Crosshair, Plus, PackageCheck, UserRound, Pencil, Save } from 'lucide-react'
+import { ChevronDown, Search, X, Crosshair, Plus, PackageCheck, UserRound, Pencil, Save } from 'lucide-react'
 import { balanceLabel, parseCents, toCents } from '@/lib/customer-balance'
 import { calculateJobPrice, customerDisplayName, formatEuros } from '@/lib/domain'
 import { cutsFor, formatMetres, type LengthsBySport } from '@/lib/string-lengths'
-import { onFormSubmit } from '@/lib/utils'
+import { cn, onFormSubmit } from '@/lib/utils'
 
 
 type StringReference = {
@@ -71,6 +71,8 @@ export function NewJobForm({
     const [suggestions, setSuggestions] = useState<CustomerSuggestion[]>([])
     const [showSuggestions, setShowSuggestions] = useState(false)
     const [error, setError] = useState('')
+    // Replié sur mobile pour laisser voir les raquettes en cours ; toujours ouvert sur ordinateur.
+    const [open, setOpen] = useState(Boolean(editingJob))
     const [submitting, setSubmitting] = useState(false)
 
     // Form states
@@ -191,7 +193,10 @@ export function NewJobForm({
 
     const handleCancel = (form: HTMLFormElement | null) => {
         if (editingJob) router.replace('/dashboard', { scroll: false })
-        else resetForm(form)
+        else {
+            resetForm(form)
+            setOpen(false)
+        }
     }
 
     const handleSubmit = async (formData: FormData, form: HTMLFormElement) => {
@@ -207,7 +212,10 @@ export function NewJobForm({
                 return
             }
             if (editingJob) router.replace('/dashboard', { scroll: false })
-            else resetForm(form)
+            else {
+                resetForm(form)
+                setOpen(false)
+            }
         } catch {
             setError('Impossible d’enregistrer ce cordage. Réessayez.')
         } finally {
@@ -217,7 +225,7 @@ export function NewJobForm({
 
     return (
         <Card ref={cardRef} className="sport-panel mb-8 scroll-mt-24">
-            <CardHeader className="border-b border-line bg-ink px-5 py-4 text-white dark:bg-surface-strong">
+            <CardHeader className="relative border-b border-line bg-ink px-5 py-4 text-white dark:bg-surface-strong">
                 <CardTitle as="h2" className="flex items-center justify-between gap-3 font-display text-2xl font-bold uppercase tracking-tight">
                     {editingJob ? (
                         <span className="flex items-center gap-2"><Pencil className="h-5 w-5 text-acid-soft" /> Modifier la pose</span>
@@ -225,9 +233,14 @@ export function NewJobForm({
                         <span className="flex items-center gap-2"><Crosshair className="h-5 w-5 text-acid-soft" /> Nouvelle pose</span>
                     )}
                     <span className="hidden text-xs font-semibold tracking-[.16em] text-stone-400 sm:inline">{editingJob ? customerDisplayName(editingJob) : 'Entrée atelier'}</span>
+                    {!editingJob && <ChevronDown aria-hidden="true" className={cn('h-6 w-6 transition-transform md:hidden', open && 'rotate-180')} />}
                 </CardTitle>
+                {!editingJob && (
+                    <button type="button" aria-expanded={open} aria-controls="new-job-form" aria-label={open ? 'Replier le formulaire' : 'Ajouter une nouvelle pose'} onClick={() => setOpen(!open)}
+                        className="absolute inset-0 m-0! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-acid md:hidden" />
+                )}
             </CardHeader>
-            <CardContent className="p-5 sm:p-6">
+            <CardContent id="new-job-form" className={cn('p-5 sm:p-6', !open && 'max-md:hidden')}>
                 <form onSubmit={onFormSubmit(handleSubmit)} className="grid grid-cols-1 items-end gap-4 md:grid-cols-12">
 
                     <fieldset className="md:col-span-12">

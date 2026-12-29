@@ -54,6 +54,7 @@ export const authOptions: NextAuthOptions = {
                     name: user.username,
                     email: user.email,
                     role: user.role,
+                    sessionVersion: user.sessionVersion,
                 }
             },
         }),
@@ -69,6 +70,7 @@ export const authOptions: NextAuthOptions = {
             if (user) {
                 token.id = user.id
                 token.role = user.role
+                token.sessionVersion = user.sessionVersion
             }
             if (trigger === 'update' && token.id) {
                 const currentUser = await db.user.findUnique({
@@ -86,6 +88,7 @@ export const authOptions: NextAuthOptions = {
             if (session.user && token.id) {
                 session.user.id = token.id as string
                 session.user.role = token.role as string
+                session.user.sessionVersion = token.sessionVersion
             }
             return session
         },

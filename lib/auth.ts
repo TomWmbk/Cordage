@@ -23,12 +23,13 @@ export const getCurrentUser = cache(async function getCurrentUser() {
 
     const user = await db.user.findUnique({
         where: { id: userId },
-        select: { id: true, username: true, email: true, role: true, laborPrice: true, referenceCode: true, firstName: true, lastName: true, phone: true },
+        select: { id: true, username: true, email: true, role: true, sessionVersion: true, laborPrice: true, referenceCode: true, firstName: true, lastName: true, phone: true },
     })
 
     // Compte supprimé depuis un autre appareil : le proxy efface ce jeton orphelin.
     // Jeton d'un autre compte (base recréée) : sans ça, proxy et page se renvoient en boucle.
-    if (!user || user.role !== session?.user?.role) redirect('/login?expired=1')
+    // Mot de passe changé sur un autre appareil. Les jetons d'avant ce compteur valent 0.
+    if (!user || user.role !== session?.user?.role || user.sessionVersion !== (session.user.sessionVersion ?? 0)) redirect('/login?expired=1')
     return user
 })
 

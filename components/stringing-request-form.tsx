@@ -32,14 +32,24 @@ export function StringingRequestForm({ stringers }: { stringers: Stringer[] }) {
     const [stringSource, setStringSource] = useState<'shop' | 'player'>('player')
     const [stringId, setStringId] = useState('')
     const [sport, setSport] = useState(stringers[0].sport)
+    const [hybrid, setHybrid] = useState(false)
+    // "player" ou l'id d'un cordage de l'atelier.
+    const [crossChoice, setCrossChoice] = useState('')
     const [error, setError] = useState('')
     const [pending, setPending] = useState(false)
 
     const stringer = stringers.find((candidate) => candidate.id === stringerId) ?? stringers[0]
-    const { fullCm } = cutsFor(stringer.lengths, sport, false)
-    const strings = stringer.strings.filter(({ longestCm }) => longestCm === null || longestCm >= fullCm)
+    const cuts = cutsFor(stringer.lengths, sport, hybrid)
+    const stringsFor = (cutCm: number) => stringer.strings.filter(({ longestCm }) => longestCm === null || longestCm >= cutCm)
+    const strings = stringsFor(cuts.mainsCm)
+    const crossStrings = stringsFor(cuts.crossesCm).filter(({ id }) => id.toString() !== stringId)
+    const crossSource = crossChoice === 'player' ? 'player' : 'shop'
+    const crossString = crossStrings.find((reference) => reference.id.toString() === crossChoice)
+    const resetStrings = () => { setStringId(''); setCrossChoice('') }
     const selectedString = strings.find((reference) => reference.id.toString() === stringId)
-    const estimate = calculateJobPrice({ laborPrice: stringer.laborPrice, stringPrice: selectedString?.price ?? null, stringSource, discount: 0 })
+    const estimate = calculateJobPrice({ laborPrice: stringer.laborPrice, stringPrice: selectedString?.price ?? null, stringSource, discount: 0,
+        cross: hybrid ? { stringPrice: crossString?.price ?? null, stringSource: crossSource } : null,
+    })
 
     const handleSubmit = async (formData: FormData) => {
         setError('')
@@ -65,7 +75,7 @@ export function StringingRequestForm({ stringers }: { stringers: Stringer[] }) {
                     {stringers.length > 1 ? (
                         <div className="md:col-span-2">
                             <label htmlFor="request-stringer" className={labelStyle}>Cordeur</label>
-                            <select id="request-stringer" name="stringerId" value={stringerId} onChange={(event) => { const id = Number(event.target.value); setStringerId(id); setSport(stringers.find((candidate) => candidate.id === id)?.sport ?? sport); setStringId(''); setStringSource('player') }} className={inputStyles}>
+                            <select id="request-stringer" name="stringerId" value={stringerId} onChange={(event) => { const id = Number(event.target.value); setStringerId(id); setSport(stringers.find((candidate) => candidate.id === id)?.sport ?? sport); resetStrings(); setStringSource('player') }} className={inputStyles}>
                                 {stringers.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
                             </select>
                         </div>
@@ -96,7 +106,7 @@ export function StringingRequestForm({ stringers }: { stringers: Stringer[] }) {
                     <div className="md:col-span-2">
                         {stringSource === 'shop' ? (
                             <>
-                                <label htmlFor="request-string" className={labelStyle}>Cordage de l’atelier</label>
+                                <label htmlFor="request-string" className={labelStyle}>{hybrid ? 'Cordage des montants' : 'Cordage de l’atelier'}</label>
                                 <select id="request-string" name="stringId" value={stringId} onChange={(event) => setStringId(event.target.value)} required className={inputStyles}>
                                     <option value="">Choisir…</option>
                                     {strings.map((reference) => (
@@ -108,15 +118,46 @@ export function StringingRequestForm({ stringers }: { stringers: Stringer[] }) {
                             </>
                         ) : (
                             <>
-                                <label htmlFor="request-player-string" className={labelStyle}>Votre cordage</label>
+                                <label htmlFor="request-player-string" className={labelStyle}>{hybrid ? 'Votre cordage pour les montants' : 'Votre cordage'}</label>
                                 <Input id="request-player-string" name="playerStringName" maxLength={120} placeholder="Marque / modèle (facultatif)" />
                             </>
                         )}
                     </div>
 
+                    <div className="space-y-3 md:col-span-2">
+                        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
+                            <input type="checkbox" name="hybrid" checked={hybrid} onChange={(event) => { setHybrid(event.target.checked); resetStrings() }} className="h-4 w-4 accent-ink dark:accent-white" />
+                            Hybride : un autre cordage pour les travers
+                        </label>
+                        {hybrid && (
+                            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                                <div>
+                                    <label htmlFor="request-cross-string" className={labelStyle}>Cordage des travers</label>
+                                    <input type="hidden" name="crossStringSource" value={crossSource} />
+                                    {crossSource === 'shop' && <input type="hidden" name="crossStringId" value={crossChoice} />}
+                                    <select id="request-cross-string" value={crossChoice} onChange={(event) => setCrossChoice(event.target.value)} required className={inputStyles}>
+                                        <option value="">Choisir…</option>
+                                        <option value="player">J’ai mon cordage</option>
+                                        {crossStrings.map((reference) => (
+                                            <option key={reference.id} value={reference.id}>
+                                                {[reference.brand, reference.model, reference.gauge].filter(Boolean).join(' ')} — {formatEuros(reference.price)}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                {crossSource === 'player' && (
+                                    <div>
+                                        <label htmlFor="request-cross-player-string" className={labelStyle}>Votre cordage pour les travers</label>
+                                        <Input id="request-cross-player-string" name="crossPlayerStringName" maxLength={120} placeholder="Marque / modèle (facultatif)" />
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
                     <div>
                         <label htmlFor="request-sport" className={labelStyle}>Sport</label>
-                        <select id="request-sport" name="sport" value={sport} onChange={(event) => { setSport(event.target.value); setStringId('') }} required className={inputStyles}>
+                        <select id="request-sport" name="sport" value={sport} onChange={(event) => { setSport(event.target.value); resetStrings() }} required className={inputStyles}>
                             {SPORTS.map((sport) => <option key={sport} value={sport}>{sport}</option>)}
                         </select>
                     </div>

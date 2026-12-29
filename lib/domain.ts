@@ -282,6 +282,7 @@ export function parseJobInput(formData: FormData): ValidationResult<RacketInput 
 export function parseStringingRequestInput(formData: FormData): ValidationResult<RacketInput & {
     stringerId: number
     message: string | null
+    cross: CrossString | null
 }> {
     const stringerId = finiteNumber(formData.get('stringerId'))
     const messageValue = formData.get('message')
@@ -292,7 +293,10 @@ export function parseStringingRequestInput(formData: FormData): ValidationResult
     if (!racket.ok) return racket
     if (message && message.length > 500) return { ok: false, error: 'Le message ne doit pas dépasser 500 caractères' }
 
-    return { ok: true, data: { ...racket.data, stringerId, message } }
+    const cross = parseCrossString(formData, racket.data)
+    if (!cross.ok) return cross
+
+    return { ok: true, data: { ...racket.data, stringerId, message, cross: cross.data } }
 }
 
 export function calculateJobPrice({

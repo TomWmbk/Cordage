@@ -7,7 +7,7 @@ import { revalidatePath } from 'next/cache'
 import { requireRole } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { ActionError, runAction } from '@/lib/action-result'
-import { customerDisplayName, parsePlayerProfileInput, parseStringingRequestInput, parseUserReference } from '@/lib/domain'
+import { customerDisplayName, parsePlayerProfileInput, parseStringingRequestInput, parseUserReference, type CrossString } from '@/lib/domain'
 import { appUrl, notify } from '@/lib/mailer'
 import { linkRequestEmail, stringingRequestEmail } from '@/lib/notifications'
 
@@ -127,7 +127,7 @@ export async function createStringingRequest(formData: FormData) {
     return runAction(async () => {
         const parsed = parseStringingRequestInput(formData)
         if (!parsed.ok) throw new ActionError(parsed.error)
-        const { stringerId, stringId, ...request } = parsed.data
+        const { stringerId, stringId, cross, ...request } = parsed.data
 
         const customer = await db.customer.findFirst({
             where: { userId: stringerId, playerId: player.id },
@@ -135,20 +135,26 @@ export async function createStringingRequest(formData: FormData) {
         })
         if (!customer) throw new ActionError('Liez-vous d’abord à ce cordeur')
 
-        const { fullCm } = cutsFor(await loadLengths(db, stringerId), request.sport, false)
-        const reference = stringId === null ? null : await db.stringReference.findFirst({
-            where: { id: stringId, userId: stringerId, ...availableStringReference(fullCm) },
-            select: { brand: true, model: true, gauge: true },
-        })
-        if (request.stringSource === 'shop' && !reference) throw new ActionError('Ce cordage n’est plus disponible : choisissez-en un autre')
+        const cuts = cutsFor(await loadLengths(db, stringerId), request.sport, cross !== null)
+        const nameOf = async (choice: CrossString, cutCm: number) => {
+            if (choice.stringSource === 'player') return choice.playerStringName ?? 'son propre cordage'
+            const reference = await db.stringReference.findFirst({
+                where: { id: choice.stringId ?? -1, userId: stringerId, ...availableStringReference(cutCm) },
+                select: { brand: true, model: true, gauge: true },
+            })
+            if (!reference) throw new ActionError('Ce cordage n’est plus disponible : choisissez-en un autre')
+            return [reference.brand, reference.model, reference.gauge].filter(Boolean).join(' ')
+        }
+        const mainsName = await nameOf({ ...request, stringId }, cuts.mainsCm)
+        const stringLabel = cross ? `hybride ${mainsName} / ${await nameOf(cross, cuts.crossesCm)}` : mainsName
 
         await db.stringingRequest.create({
-            data: { ...request, stringerId, customerId: customer.id, stringReferenceId: stringId },
+            data: {
+                ...request, stringerId, customerId: customer.id, stringReferenceId: stringId,
+                crossStringSource: cross?.stringSource, crossStringReferenceId: cross?.stringId, crossPlayerStringName: cross?.playerStringName,
+            },
         })
 
-        const stringLabel = reference
-            ? [reference.brand, reference.model, reference.gauge].filter(Boolean).join(' ')
-            : request.playerStringName ?? 'son propre cordage'
         await notify(customer.user.email, stringingRequestEmail({
             playerName: customerDisplayName(customer),
             racket: [request.racketBrand, request.racketModel].filter(Boolean).join(' '),

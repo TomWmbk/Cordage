@@ -106,7 +106,7 @@ test('a stringing request reuses the stringer form rules and needs a stringer', 
     const base = { stringerId: '3', sport: 'Tennis', racketBrand: 'Babolat', racketModel: 'Pure Aero', tension: '24/23', stringSource: 'player', playerStringName: 'RPM Blast', message: '  Pour samedi  ' }
     assert.deepEqual(parseStringingRequestInput(formData(base)), {
         ok: true,
-        data: { stringerId: 3, sport: 'Tennis', racketBrand: 'Babolat', racketModel: 'Pure Aero', tension: '24/23', stringSource: 'player', playerStringName: 'RPM Blast', stringId: null, message: 'Pour samedi' },
+        data: { stringerId: 3, sport: 'Tennis', racketBrand: 'Babolat', racketModel: 'Pure Aero', tension: '24/23', stringSource: 'player', playerStringName: 'RPM Blast', stringId: null, message: 'Pour samedi', cross: null },
     })
     assert.deepEqual(parseStringingRequestInput(formData({ ...base, stringerId: '' })), { ok: false, error: 'Choisissez votre cordeur' })
     assert.deepEqual(parseStringingRequestInput(formData({ ...base, tension: 'abc' })), { ok: false, error: 'Tension invalide' })

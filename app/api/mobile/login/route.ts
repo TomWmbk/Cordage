@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
-import { isPlayerLogin, mobileLogin, readJson, sessionCookieName, SESSION_MAX_AGE } from '@/lib/mobile-api'
+import { isPlayerLogin, mobileLogin, readJson } from '@/lib/mobile-api'
+import { SESSION_MAX_AGE, sessionCookieName } from '@/lib/session-token'
 
 export async function POST(request: Request) {
     const body = await readJson(request)

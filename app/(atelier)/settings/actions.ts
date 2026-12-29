@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs'
 import { getCurrentUser, requireRole } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { ActionError, runAction } from '@/lib/action-result'
+import { renewSessionCookie } from '@/lib/session-token'
 import { SPORTS, parsePasswordChangeInput, parsePricingSettingsInput, parseProfileSettingsInput } from '@/lib/domain'
 import { parseLengthsInput } from '@/lib/string-lengths'
 import { revalidatePath } from 'next/cache'
@@ -105,10 +106,11 @@ export async function changePassword(formData: FormData) {
         if (!parsed.ok) throw new ActionError(parsed.error)
 
         await verifyPassword(userId, parsed.data.currentPassword)
-        await db.user.update({
+        const user = await db.user.update({
             where: { id: userId },
-            data: { password: await bcrypt.hash(parsed.data.newPassword, 12) },
+            data: { password: await bcrypt.hash(parsed.data.newPassword, 12), sessionVersion: { increment: 1 } },
         })
+        await renewSessionCookie(user)
     })
 }
 

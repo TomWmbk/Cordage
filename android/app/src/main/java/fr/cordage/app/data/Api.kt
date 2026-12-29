@@ -197,7 +197,11 @@ class Api(private val session: Session) {
     }
 
     suspend fun changePassword(current: String, next: String, confirm: String) {
-        call("POST", "/api/mobile/password", obj("currentPassword" to current, "newPassword" to next, "confirmPassword" to confirm))
+        // Le serveur refuse tous les anciens jetons, dont celui-ci : on garde le nouveau.
+        val data = call("POST", "/api/mobile/password", obj("currentPassword" to current, "newPassword" to next, "confirmPassword" to confirm)) as? JsonObject
+        val name = data?.get("cookieName")?.jsonPrimitive?.contentOrNull
+        val token = data?.get("token")?.jsonPrimitive?.contentOrNull
+        if (name != null && token != null) session.cookie = "$name=$token"
     }
 
     suspend fun addBrand(name: String) {
