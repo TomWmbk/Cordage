@@ -74,5 +74,5 @@ export async function GET() {
 // Corps : { brand, model, sport?, gauge?, type?, price, isInStock?, lowStockEmail? } et, pour créer la
 // première bobine, { purchasePrice, length, remainingLength? } en mètres
 export async function POST(request: Request) {
-    return actionResponse(await createStringReference(toFormData(await readJson(request))))
+    return actionResponse(await createStringReference(toFormData({ isInStock: true, ...await readJson(request) })))
 }

@@ -3,9 +3,9 @@ import { actionResponse, readJson, routeId, toFormData } from '@/lib/mobile-api'
 
 type Context = { params: Promise<{ id: string }> }
 
-// Même corps que la création.
+// Même corps que la création. L'app n'envoie pas isInStock quand il est coché, jusqu'à la 0.5.4.
 export async function PUT(request: Request, { params }: Context) {
-    return actionResponse(await updateStringReference(routeId((await params).id), toFormData(await readJson(request))))
+    return actionResponse(await updateStringReference(routeId((await params).id), toFormData({ isInStock: true, ...await readJson(request) })))
 }
 
 export async function DELETE(_request: Request, { params }: Context) {

@@ -3,11 +3,8 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { ActivityBox, activityYears } from '@/components/activity-box'
-import { STATE_FILTER_LABELS, STRING_FILTERS, activityStats, filterJobs, type JobFilter, type StringFilter } from '@/lib/activity-stats'
+import { STATE_FILTER_LABELS, STRING_FILTERS, activityStats, filterJobs, type JobFilter, type ShopString, type StringFilter } from '@/lib/activity-stats'
 import type { ReportJob } from '@/lib/report-jobs'
-import type { StockReference } from '@/lib/reel-usage'
-import type { LengthsBySport } from '@/lib/string-lengths'
-import { ReelUsageReport } from '@/components/reel-usage-report'
 import { SegmentedToggle } from '@/components/segmented-toggle'
 import { StringCustomersDialog, StringName, opensCustomers, type StrungString } from '@/components/string-customers'
 import { formatEuros } from '@/lib/domain'
@@ -18,12 +15,12 @@ const STRING_LABELS: Record<StringFilter, string> = { shop: 'Bobine atelier', pl
 const LIST_LIMIT = 50
 const TOP_STRINGS = 5
 
-export function ActivityReport({ jobs, references, lengths }: { jobs: ReportJob[]; references: StockReference[]; lengths: LengthsBySport }) {
+export function ActivityReport({ jobs, strings }: { jobs: ReportJob[]; strings: ShopString[] }) {
     const [filter, setFilter] = useState<JobFilter>({ period: 'all' })
     const [metric, setMetric] = useState<'revenue' | 'volume'>('revenue')
     const [allStrings, setAllStrings] = useState(false)
-    const [opened, setOpened] = useState<{ string: StrungString; period: string } | null>(null)
-    const stats = activityStats(jobs, filter, new Date(), references)
+    const [opened, setOpened] = useState<StrungString | null>(null)
+    const stats = activityStats(jobs, filter, new Date(), strings)
     const listed = filter.state ? filterJobs(jobs, filter) : []
     const busiest = Math.max(1, ...stats.week)
     const years = activityYears(jobs)
@@ -105,8 +102,6 @@ export function ActivityReport({ jobs, references, lengths }: { jobs: ReportJob[
             </div>
         </div>
 
-        <ReelUsageReport jobs={jobs} references={references} lengths={lengths} filter={filter} onChange={setFilter} years={years} onOpen={(string, period) => setOpened({ string, period })} />
-
         <section aria-labelledby="posted-strings" className="border border-line bg-surface">
             <h3 id="posted-strings" className="px-4 py-3 text-sm font-semibold">Tous les cordages · {stats.reels.length}</h3>
             <div className="border-t border-line px-4 pb-4">
@@ -120,7 +115,7 @@ export function ActivityReport({ jobs, references, lengths }: { jobs: ReportJob[
                     <tbody>{(allStrings ? stats.reels : stats.reels.slice(0, TOP_STRINGS)).map((reel, index) => {
                         const mark = reel.unknown > 0 ? '*' : ''
                         const [revenue, cost, margin] = [formatEuros(reel.revenue), formatEuros(reel.cost) + mark, formatEuros(reel.revenue - reel.cost) + mark]
-                        return <tr key={index} {...opensCustomers(reel, (string) => setOpened({ string, period: 'avec ces filtres' }))}>
+                        return <tr key={index} {...opensCustomers(reel, setOpened)}>
                             <th scope="row" className="py-3 pr-2 font-normal">
                                 <StringName string={reel} />
                                 {/* Sur téléphone, les montants passent sous le nom : rien n'est caché hors de l'écran. */}
@@ -141,6 +136,6 @@ export function ActivityReport({ jobs, references, lengths }: { jobs: ReportJob[
             </div>
         </section>
         <p className="text-[11px] text-muted">Période basée sur la date d’ajout des poses. Bénéfice = montant encaissé moins le cordage consommé, avant charges, impôts et temps de travail ; coûts inconnus exclus.</p>
-        {opened && <StringCustomersDialog {...opened} onClose={() => setOpened(null)} />}
+        {opened && <StringCustomersDialog string={opened} onClose={() => setOpened(null)} />}
     </section>
 }

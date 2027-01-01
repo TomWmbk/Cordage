@@ -32,12 +32,8 @@ import fr.cordage.app.data.SportStat
 import fr.cordage.app.data.StringingRequest
 import fr.cordage.app.data.ReelStat
 import fr.cordage.app.data.Stats
-import fr.cordage.app.data.StockReel
 import fr.cordage.app.data.StringCustomer
 import fr.cordage.app.data.StringOption
-import fr.cordage.app.data.Usage
-import fr.cordage.app.data.UsagePoint
-import fr.cordage.app.data.UsageRow
 import fr.cordage.app.data.UserInfo
 import fr.cordage.app.ui.AppViewModel
 import fr.cordage.app.ui.ClientDetailScreen
@@ -50,10 +46,8 @@ import fr.cordage.app.ui.NewJobForm
 import fr.cordage.app.ui.PlanScreen
 import fr.cordage.app.ui.PostedStrings
 import fr.cordage.app.ui.SettingsScreen
-import fr.cordage.app.ui.ReelUsage
 import fr.cordage.app.ui.StatsScreen
 import fr.cordage.app.ui.StringPlayers
-import fr.cordage.app.ui.StrungString
 import fr.cordage.app.ui.StockAlertSettings
 import fr.cordage.app.ui.StockScreen
 import fr.cordage.app.ui.RequestsScreen
@@ -124,17 +118,6 @@ class ScreenshotTest {
                     ReelStat("Tecnifibre X-One Biphase 1.24", 22, 484.0, 96.0, 0), ReelStat("Head Hawk Touch 1.25", 17, 340.0, 51.0, 0), ReelStat("Bobine du joueur", 12, 144.0, 0.0, 0), ReelStat("Yonex Exbolt 63", 7, 126.0, 14.0, 0), ReelStat("Ashaway SuperNick XL", 3, 60.0, 0.0, 3), ReelStat("Yonex BG65 rose", 0, 0.0, 0.0, 0)),
                 sports = listOf(SportStat("Tennis", 128, 3, 4, 119, 2, 47.0), SportStat("Badminton", 61, 1, 2, 57, 1, 18.0), SportStat("Squash", 21, 0, 1, 20, 0, 0.0)),
                 week = listOf(31, 28, 22, 18, 41, 52, 18),
-                usage = Usage(
-                    poses = 196, cm = 221000, reels = 11.05, estimatedCm = 38400,
-                    rows = listOf(UsageRow("Luxilon Alu Power 1.25", 84, 100800, 5.04), UsageRow("Yonex BG80", 61, 61000, 3.05), UsageRow("Babolat RPM Blast", 50, 59200, 2.96), UsageRow("Tecnifibre X-One Biphase 1.24", 0, 0, 0.0)),
-                    timeline = listOf(9, 12, 15, 18, 22, 25, 14, 8, 21, 19, 17, 16).mapIndexed { i, v -> UsagePoint(listOf("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")[i] + " 26", v, v * 1128, v * .0564) },
-                ),
-                allReels = listOf(
-                    StockReel(1, "Luxilon Alu Power 1.25", 9, "open", 14900, 20000, 8450, "2026-10-02T10:00:00.000Z"),
-                    StockReel(2, "Yonex BG80", 17, "open", 6000, 20000, 2350, "2026-06-10T10:00:00.000Z"),
-                    StockReel(3, "Babolat RPM Blast", 0, "new", 12000, 20000, 20000, "2026-12-12T10:00:00.000Z"),
-                    StockReel(4, "Luxilon Alu Power 1.25", 16, "finished", 14500, 20000, 800, "2026-05-02T10:00:00.000Z"),
-                ),
             )
             it.requests = Requests(
                 listOf(StringingRequest(1, 2, "Karim Benali", "Badminton", "Yonex Astrox 88", "11/10.5", "Yonex BG80", 18.0, "Je passe samedi matin", now)),
@@ -176,10 +159,9 @@ class ScreenshotTest {
     @Test fun clients() = shot("clients") { ClientsScreen(it) {} }
     @Test fun fiche() = shot("fiche-client") { ClientDetailScreen(it, customers[0], {}, {}, {}, {}) }
     @Test fun stock() = shot("stock") { StockScreen(it) }
-    @Test fun statsBobines() = shot("stats-bobines", height = 3900) { m -> Column(Modifier.padding(20.dp)) { ReelUsage(m.stats!!, {}) {} } }
     @Test fun statsCordages() = shot("stats-cordages", height = 2200) { m -> Column(Modifier.padding(20.dp)) { PostedStrings(m.stats!!) {} } }
     @Test fun statsJoueurs() = shot("stats-joueurs", night = true) { _ ->
-        StringPlayers(StrungString("Yonex BG65 noir", "avec ces filtres", listOf(
+        StringPlayers(ReelStat("Yonex BG65 noir", 14, 252.0, 60.0, 0, listOf(
             StringCustomer(1, "Karim Benali", 9, "2026-12-20T10:00:00.000Z"), StringCustomer(2, "Anne-Marie Le Gall de Kerangal", 4, "2026-11-02T10:00:00.000Z"), StringCustomer(3, "Zoé Petit", 1, "2026-03-14T10:00:00.000Z"),
         ))) {}
     }

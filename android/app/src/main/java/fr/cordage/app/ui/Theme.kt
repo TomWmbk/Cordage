@@ -1,5 +1,6 @@
 package fr.cordage.app.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -7,8 +8,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -64,12 +67,15 @@ object Type {
 }
 
 @Composable
+fun isDark(mode: String) = when (mode) {
+    "dark" -> true
+    "light" -> false
+    else -> isSystemInDarkTheme()
+}
+
+@Composable
 fun CordageTheme(mode: String, content: @Composable () -> Unit) {
-    val dark = when (mode) {
-        "dark" -> true
-        "light" -> false
-        else -> isSystemInDarkTheme()
-    }
+    val dark = isDark(mode)
     val p = if (dark) DarkPalette else LightPalette
     val scheme = if (dark) {
         darkColorScheme(primary = p.ink, onPrimary = p.bg, secondary = p.fait, background = p.bg, surface = p.surface,
@@ -80,7 +86,14 @@ fun CordageTheme(mode: String, content: @Composable () -> Unit) {
             onSurface = p.ink, onBackground = p.ink, outline = p.line, surfaceVariant = p.surface2, error = p.paye,
             surfaceContainer = p.surface, surfaceContainerHigh = p.surface, surfaceContainerLow = p.surface)
     }
-    androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides p) {
+    // Les fiches qui s'ouvrent par-dessus lisent le thème du téléphone : on leur donne celui de l'app.
+    val phone = LocalConfiguration.current
+    val configuration = remember(phone, dark) {
+        Configuration(phone).apply {
+            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or (if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
+        }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides p, LocalConfiguration provides configuration) {
         MaterialTheme(
             colorScheme = scheme,
             typography = Typography(

@@ -182,38 +182,6 @@ data class StatJob(
 )
 
 @Serializable
-data class UsageRow(val name: String, val poses: Int, val cm: Int, val reels: Double, val customers: List<StringCustomer> = emptyList())
-
-@Serializable
-data class UsagePoint(val label: String, val poses: Int, val cm: Int, val reels: Double)
-
-// Cordage de l'atelier consommé sur la période ; estimatedCm : poses sans longueur enregistrée.
-@Serializable
-data class Usage(
-    val poses: Int = 0,
-    val cm: Int = 0,
-    val reels: Double = 0.0,
-    val estimatedCm: Int = 0,
-    val unit: String = "month",
-    val rows: List<UsageRow> = emptyList(),
-    val timeline: List<UsagePoint> = emptyList(),
-)
-
-// status : "open" (entamée), "new" ou "finished".
-@Serializable
-data class StockReel(
-    val id: Int,
-    val name: String,
-    val poses: Int,
-    val status: String,
-    val purchaseCents: Int,
-    val lengthCm: Int,
-    val remainingCm: Int,
-    val createdAt: String,
-    val customers: List<StringCustomer> = emptyList(),
-)
-
-@Serializable
 data class Stats(
     val years: List<Int> = emptyList(),
     val total: Int = 0,
@@ -233,9 +201,6 @@ data class Stats(
     val reels: List<ReelStat>,
     val sports: List<SportStat> = emptyList(),
     val week: List<Int> = emptyList(),
-    // Absent des anciennes versions du site.
-    val usage: Usage? = null,
-    val allReels: List<StockReel> = emptyList(),
 ) {
     val due get() = debt + upcoming
 }
@@ -300,7 +265,8 @@ data class ReferenceInput(
     val gauge: String? = null,
     val type: String? = null,
     val price: Double,
-    val isInStock: Boolean = true,
+    // Sans valeur par défaut : une valeur par défaut n'est pas envoyée, et le cordage sortait de la vente.
+    val isInStock: Boolean,
     val lowStockEmail: Boolean = false,
     // Première bobine, en mètres, à la création seulement.
     val purchasePrice: String? = null,

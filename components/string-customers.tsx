@@ -1,20 +1,20 @@
 'use client'
 
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { ChevronRight, X } from 'lucide-react'
 import { Button } from '@/components/button'
 import type { stringCustomers } from '@/lib/activity-stats'
 
-// Un cordage ou une bobine des stats, avec les joueurs qui l'ont eu.
+// Un cordage des stats, avec les joueurs qui l'ont eu.
 export type StrungString = { name: string; customers: ReturnType<typeof stringCustomers> }
 
 // Nom cliquable ; le clic remonte à toute la ligne, qui ouvre la fenêtre.
-export function StringName({ string, children }: { string: StrungString; children?: ReactNode }) {
-    if (!string.customers.length) return <>{string.name}{children}</>
+export function StringName({ string }: { string: StrungString }) {
+    if (!string.customers.length) return <>{string.name}</>
     return (
         <button type="button" aria-haspopup="dialog" className="text-left underline decoration-line decoration-2 underline-offset-4 hover:decoration-acid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acid">
-            {string.name}{children}
+            {string.name}
         </button>
     )
 }
@@ -24,7 +24,7 @@ export function opensCustomers(string: StrungString, onOpen: (string: StrungStri
     return string.customers.length ? { onClick: () => onOpen(string), className: 'cursor-pointer hover:bg-acid/10' } : {}
 }
 
-export function StringCustomersDialog({ string, period, onClose }: { string: StrungString; period: string; onClose: () => void }) {
+export function StringCustomersDialog({ string, onClose }: { string: StrungString; onClose: () => void }) {
     const ref = useRef<HTMLDialogElement>(null)
     useEffect(() => ref.current?.showModal(), [])
     const volume = string.customers.reduce((sum, customer) => sum + customer.volume, 0)
@@ -36,7 +36,7 @@ export function StringCustomersDialog({ string, period, onClose }: { string: Str
                 <h2 id="string-customers" className="font-display text-2xl font-bold uppercase leading-none">{string.name}</h2>
                 <Button aria-label="Fermer" variant="ghost" size="icon" className="shrink-0 text-white hover:bg-white/10 hover:text-white" onClick={onClose}><X className="h-5 w-5" /></Button>
             </div>
-            <p className="px-4 pt-4 text-sm text-muted">{string.customers.length} joueur{string.customers.length > 1 ? 's' : ''} · {volume} raquette{volume > 1 ? 's' : ''} · {period}</p>
+            <p className="px-4 pt-4 text-sm text-muted">{string.customers.length} joueur{string.customers.length > 1 ? 's' : ''} · {volume} raquette{volume > 1 ? 's' : ''} · avec ces filtres</p>
             <ul className="divide-y divide-line py-2">{string.customers.map((customer) => <li key={customer.id}>
                 <Link href={`/clients/${customer.id}`} className="flex min-h-14 items-center gap-3 px-4 py-2.5 hover:bg-acid/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-acid">
                     <span className="min-w-0 flex-1">

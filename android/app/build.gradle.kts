@@ -10,14 +10,15 @@ plugins {
 
 android {
     namespace = "fr.cordage.app"
-    compileSdk = 35
+    // Paparazzi 1.3.5 ne sait pas dessiner avec l'API 36 : les captures restent sur la 35.
+    compileSdk = if (gradle.startParameter.taskNames.any { "Paparazzi" in it }) 35 else 36
 
     defaultConfig {
         applicationId = "fr.cordage.app"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 9
-        versionName = "0.5.4"
+        targetSdk = 36
+        versionCode = 10
+        versionName = "0.5.5"
     }
 
     // Clé de signature hors dépôt : android/keystore.properties (storeFile, storePassword, keyAlias, keyPassword).
