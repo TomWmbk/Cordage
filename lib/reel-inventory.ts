@@ -1,6 +1,7 @@
 import { ActionError } from './action-result.ts'
 import type { Transaction } from './jobs'
-import { LOW_STOCK, cutCost, posesLeft } from './reel-stock.ts'
+import { stringDisplayName } from './domain.ts'
+import { cutCost, posesLeft } from './reel-stock.ts'
 import { formatMetres, lengthsBySport, poseLength } from './string-lengths.ts'
 
 export async function loadLengths(client: Transaction, userId: number) {
@@ -10,19 +11,20 @@ export async function loadLengths(client: Transaction, userId: number) {
 async function remainingPoses(transaction: Transaction, referenceId: number) {
     const reference = await transaction.stringReference.findUniqueOrThrow({
         where: { id: referenceId },
-        select: { userId: true, sport: true, brand: true, model: true, gauge: true, purchases: { select: { remainingCm: true } } },
+        select: { userId: true, sport: true, brand: true, model: true, gauge: true, lowStockPoses: true, user: { select: { lowStockPoses: true } }, purchases: { select: { remainingCm: true } } },
     })
     const poseCm = poseLength(await loadLengths(transaction, reference.userId), reference.sport)
     return {
-        name: [reference.brand, reference.model, reference.gauge].filter(Boolean).join(' '),
+        name: stringDisplayName(reference),
+        threshold: reference.lowStockPoses ?? reference.user.lowStockPoses,
         poses: posesLeft(reference.purchases, poseCm),
         remainingCm: reference.purchases.reduce((sum, reel) => sum + reel.remainingCm, 0),
     }
 }
 
 export async function resetStockAlert(transaction: Transaction, referenceId: number) {
-    const { poses } = await remainingPoses(transaction, referenceId)
-    if (poses >= LOW_STOCK) {
+    const { poses, threshold } = await remainingPoses(transaction, referenceId)
+    if (poses >= threshold) {
         await transaction.stringReference.update({ where: { id: referenceId }, data: { lowStockNotifiedAt: null } })
     }
 }
@@ -70,8 +72,8 @@ export async function restoreReels(transaction: Transaction, job: {
 }
 
 export async function claimStockAlert(transaction: Transaction, referenceId: number) {
-    const { name, poses, remainingCm } = await remainingPoses(transaction, referenceId)
-    if (poses >= LOW_STOCK) return null
+    const { name, poses, threshold, remainingCm } = await remainingPoses(transaction, referenceId)
+    if (poses >= threshold) return null
 
     const claimedAt = new Date()
     const { count } = await transaction.stringReference.updateMany({

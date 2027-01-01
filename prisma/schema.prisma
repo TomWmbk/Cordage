@@ -50,6 +50,7 @@ model User {
   role      String   @default("stringer") // "stringer" or "player"
   laborPrice Float   @default(10)
   readyMessage String? // Message « raquette prête » personnalisé, null : texte par défaut
+  lowStockPoses Int @default(5) // Stock bas sous ce nombre de poses restantes, 0 : jamais
   racketBrands RacketBrand[]
   stringingLengths StringingLength[]
   createdAt DateTime @default(now())
@@ -131,6 +132,7 @@ model StringReference {
   type      String?  // "Monofilament", etc.
   isInStock Boolean  @default(true)
   lowStockEmail Boolean @default(false)
+  lowStockPoses Int? // Seuil propre à ce cordage, null : celui du cordeur
   lowStockNotifiedAt DateTime?
   purchases ReelPurchase[]
   

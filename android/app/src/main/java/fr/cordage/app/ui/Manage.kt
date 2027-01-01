@@ -26,6 +26,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.TextRange
@@ -377,6 +380,55 @@ fun LengthSettings(vm: AppViewModel) {
             }
             ErrorText(error)
             SecondaryButton("Enregistrer les longueurs", Modifier.fillMaxWidth()) { vm.setLengths(values, { error = null }) { error = it } }
+        }
+    }
+}
+
+@Composable
+fun StockAlertSettings(vm: AppViewModel) {
+    val p = LocalPalette.current
+    LaunchedEffect(Unit) { vm.loadStock() }
+    val user = vm.overview?.user ?: return
+    val reels = vm.stock
+    var general by remember(user.lowStockPoses) { mutableStateOf("${user.lowStockPoses}") }
+    var thresholds by remember(reels) { mutableStateOf(reels.orEmpty().associate { it.id to (it.lowStockPoses?.toString() ?: "") }) }
+    var emails by remember(reels) { mutableStateOf(reels.orEmpty().filter { it.lowStockEmail }.map { it.id }.toSet()) }
+    var error by remember { mutableStateOf<String?>(null) }
+    Panel {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("ALERTES DE STOCK", style = Type.name, color = p.ink)
+            Field("M'alerter sous (poses restantes)", general, { general = it; error = null }, keyboard = KeyboardType.Number)
+            Text("L'alerte s'affiche sur le plan de travail et dans le stock. Mettez 0 pour ne pas en recevoir.", style = Type.small, color = p.muted)
+            if (!reels.isNullOrEmpty()) {
+                Text("Par cordage", style = Type.small.copy(fontWeight = FontWeight.ExtraBold), color = p.ink)
+                Text(
+                    "Laissez le seuil vide pour suivre le réglage général. " + if (user.email != null) "Les e-mails partent à ${user.email}." else "Pour recevoir les e-mails, ajoutez une adresse à votre profil.",
+                    style = Type.small, color = p.muted,
+                )
+                reels.forEach { reel ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(reel.name, style = Type.small.copy(fontWeight = FontWeight.ExtraBold), color = p.ink)
+                            Text(reel.remaining?.let { "$it pose${if (it > 1) "s" else ""}" } ?: "Non suivi", style = Type.small, color = if (reel.low) p.debt else p.muted)
+                        }
+                        OutlinedTextField(
+                            thresholds[reel.id].orEmpty(), { thresholds = thresholds + (reel.id to it); error = null },
+                            Modifier.width(76.dp).semantics { contentDescription = "Seuil pour ${reel.name}, en poses" },
+                            singleLine = true, colors = fieldColors(), shape = ButtonShape, placeholder = { Text(general, color = p.muted) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        )
+                        CheckLine("E-mail", reel.id in emails) { on -> emails = if (on) emails + reel.id else emails - reel.id }
+                    }
+                }
+            }
+            ErrorText(error)
+            SecondaryButton("Enregistrer les alertes", Modifier.fillMaxWidth()) {
+                val values = buildMap<String, Any> {
+                    put("lowStockPoses", general.trim())
+                    thresholds.forEach { (id, value) -> put("threshold_$id", value.trim()); put("email_$id", id in emails) }
+                }
+                vm.setStockAlerts(values, { error = null }) { error = it }
+            }
         }
     }
 }

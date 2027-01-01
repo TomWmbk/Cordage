@@ -1,10 +1,12 @@
-import { updatePricingSettings, updateReadyMessage, updateStringingLengths } from '@/app/(atelier)/settings/actions'
+import { updatePricingSettings, updateReadyMessage, updateStockAlerts, updateStringingLengths } from '@/app/(atelier)/settings/actions'
 import { actionResponse, readJson, toFormData } from '@/lib/mobile-api'
 
-// Corps : { laborPrice: number } ou { readyMessage: string } (vide : texte par défaut)
+// Corps : { laborPrice: number }, { readyMessage: string } (vide : texte par défaut)
+// ou { lowStockPoses, threshold_<id> (vide : seuil général), email_<id> } pour les alertes de stock
 export async function PATCH(request: Request) {
     const body = await readJson(request)
     if ('readyMessage' in body) return actionResponse(await updateReadyMessage(toFormData(body)))
+    if ('lowStockPoses' in body) return actionResponse(await updateStockAlerts(toFormData(body)))
     return actionResponse(await updatePricingSettings(toFormData(body)))
 }
 

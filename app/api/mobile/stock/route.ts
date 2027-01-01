@@ -10,14 +10,14 @@ import { actionResponse, readJson, toFormData } from '@/lib/mobile-api'
 export const dynamic = 'force-dynamic'
 
 export async function GET() {
-    const { id: userId } = await requireRole('stringer')
+    const { id: userId, lowStockPoses } = await requireRole('stringer')
     const since = new Date(Date.now() - 56 * 24 * 60 * 60 * 1000)
     const references = await db.stringReference.findMany({
         where: { userId },
         orderBy: [{ isInStock: 'desc' }, { brand: 'asc' }],
         select: {
             id: true, brand: true, model: true, sport: true, gauge: true, type: true, price: true, isInStock: true,
-            reelCost: true, jobsPerReel: true, lowStockEmail: true,
+            reelCost: true, jobsPerReel: true, lowStockEmail: true, lowStockPoses: true,
             purchases: { select: reelSelect, orderBy: { id: 'desc' } },
         },
     })
@@ -46,6 +46,9 @@ export async function GET() {
                 reelCost: reference.reelCost,
                 jobsPerReel: reference.jobsPerReel,
                 lowStockEmail: reference.lowStockEmail,
+                // Seuil propre au cordage (null : le général), puis celui qui s'applique.
+                lowStockPoses: reference.lowStockPoses,
+                alertPoses: reference.lowStockPoses ?? lowStockPoses,
                 reels: reference.purchases.map((reel) => ({
                     ...reel,
                     createdAt: reel.createdAt.toISOString(),

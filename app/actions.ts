@@ -6,7 +6,7 @@ import { requireRole } from '@/lib/auth'
 import { ActionError, runAction } from '@/lib/action-result'
 import { appUrl, sendMail } from '@/lib/mailer'
 import { racketReadyEmail } from '@/lib/notifications'
-import { customerBalance, customerBalances, parseCents, paymentForJob, paymentSelect, toCents } from '@/lib/customer-balance'
+import { customerBalance, customerBalances, parseCents, paymentSelect, settleJobs, toCents, type JobPayment } from '@/lib/customer-balance'
 import { claimStockAlert, consumeReel, loadLengths, restoreReels } from '@/lib/reel-inventory'
 import { cutsFor, formatMetres } from '@/lib/string-lengths'
 import { pricedJob, type Transaction } from '@/lib/jobs'
@@ -94,15 +94,9 @@ export async function createJob(formData: FormData) {
             const { standardPrice, price, ...strings } = await pricedJob(transaction, userId, laborPrice, parsed.data)
             const customer = await resolveCustomer(transaction, userId, parsed.data, standardPrice)
 
-            let creditAppliedCents = 0
-            if (formData.get('applyCredit') === 'on') {
-                const jobs = await transaction.racketJob.findMany({
-                    where: { userId, customerId: customer.id },
-                    select: paymentSelect,
-                })
-                creditAppliedCents = Math.min(toCents(price), Math.max(0, customerBalance(jobs)))
-                if (creditAppliedCents === 0) throw new ActionError('Ce client n’a plus de crédit disponible pour cette pose.')
-            }
+            // Le crédit du client règle la pose avant tout nouvel encaissement.
+            const previous = await transaction.racketJob.findMany({ where: { userId, customerId: customer.id }, select: paymentSelect })
+            const creditAppliedCents = Math.min(Math.max(0, toCents(price) - receivedCents), Math.max(0, customerBalance(previous)))
 
             await transaction.racketJob.create({
                 data: {
@@ -114,7 +108,7 @@ export async function createJob(formData: FormData) {
                     racketModel,
                     ...strings,
                     price,
-                    receivedCents: receivedCents || null,
+                    receivedCents,
                     creditAppliedCents,
                     isPaid: receivedCents + creditAppliedCents >= toCents(price),
                     cost,
@@ -181,7 +175,8 @@ type ReadyNotification = 'sent' | 'failed' | 'none'
 
 async function notifyRacketReady(
     userId: number,
-    job: { id: number; racketBrand: string; racketModel: string | null; stringName: string | null; crossStringName: string | null; tension: string; price: number; isPaid: boolean; isReturned: boolean; receivedCents: number | null; creditAppliedCents: number },
+    job: { id: number; racketBrand: string; racketModel: string | null; stringName: string | null; crossStringName: string | null; tension: string; price: number; isPaid: boolean; isReturned: boolean },
+    dueCents: number,
     customer: { firstName: string; email: string | null },
     stringer: { username: string; email: string | null; readyMessage: string | null },
 ): Promise<ReadyNotification> {
@@ -194,10 +189,20 @@ async function notifyRacketReady(
     })
     if (claimed.count === 0) return 'none'
 
-    const { subject, text } = racketReadyEmail({ ...job, template: stringer.readyMessage, dueCents: paymentForJob(job).dueCents, customerFirstName: customer.firstName, atelierName: stringer.username, canReply: Boolean(stringer.email) })
+    const { subject, text } = racketReadyEmail({ ...job, template: stringer.readyMessage, dueCents, customerFirstName: customer.firstName, atelierName: stringer.username, canReply: Boolean(stringer.email) })
     const sent = await sendMail({ to: customer.email, subject, text, senderName: stringer.username, replyTo: stringer.email })
     if (!sent) await prisma.racketJob.updateMany({ where: { id: job.id, userId }, data: { readyNotifiedAt: null } })
     return sent ? 'sent' : 'failed'
+}
+
+// Une pose avec ce qu'il en reste à régler, crédit du client compris.
+async function settledJob<T extends JobPayment & { id: number; userId: number; customerId: number }>(transaction: Transaction, job: T) {
+    const others = await transaction.racketJob.findMany({
+        where: { userId: job.userId, customerId: job.customerId, id: { not: job.id } },
+        select: { id: true, customerId: true, ...paymentSelect },
+    })
+    const { receivedCents, creditCents, dueCents, isPaid } = settleJobs([job, ...others])[0]
+    return { ...job, receivedCents, creditCents, dueCents, isPaid }
 }
 
 export async function setJobPayment(jobId: number, formData: FormData) {
@@ -211,10 +216,8 @@ export async function setJobPayment(jobId: number, formData: FormData) {
         await prisma.$transaction(async (transaction) => {
             const job = await transaction.racketJob.findFirst({ where: { id: jobId, userId } })
             if (!job) throw new ActionError('Cordage introuvable')
-            await transaction.racketJob.update({
-                where: { id: job.id },
-                data: { receivedCents, isPaid: receivedCents + job.creditAppliedCents >= toCents(job.price) },
-            })
+            const { isPaid } = await settledJob(transaction, { ...job, receivedCents })
+            await transaction.racketJob.update({ where: { id: job.id }, data: { receivedCents, isPaid } })
         })
 
         revalidateJobs()
@@ -230,11 +233,12 @@ export async function toggleJobStatus(jobId: number, field: unknown, enabled: bo
         if (!isJobStatusField(field) || typeof enabled !== 'boolean') throw new ActionError('Statut invalide')
 
         const { job, alerts } = await prisma.$transaction(async (transaction) => {
-            const job = await transaction.racketJob.findFirst({
+            const found = await transaction.racketJob.findFirst({
                 where: { id: jobId, userId },
                 include: { customer: { select: { firstName: true, email: true, player: { select: { email: true } } } } },
             })
-            if (!job) throw new ActionError('Cordage introuvable')
+            if (!found) throw new ActionError('Cordage introuvable')
+            const job = await settledJob(transaction, found)
             if (job[field] === enabled) return { job: null, alerts: [] }
             if (!canToggleJobStatus(job, field)) {
                 if (field === 'isReturned') throw new ActionError('La raquette doit être faite avant d’être rendue')
@@ -242,13 +246,14 @@ export async function toggleJobStatus(jobId: number, field: unknown, enabled: bo
             }
 
             if (field === 'isPaid') {
-                const { receivedCents, dueCents, creditCents } = paymentForJob(job)
-                if (!enabled && creditCents >= toCents(job.price) && creditCents > 0) {
-                    throw new ActionError('Cette pose est déjà couverte par le crédit du client.')
+                if (!enabled && (await settledJob(transaction, { ...found, isPaid: false, receivedCents: 0 })).isPaid) {
+                    throw new ActionError('Rien à encaisser : cette pose est gratuite ou déjà couverte par le crédit du client.')
                 }
                 await transaction.racketJob.update({
                     where: { id: job.id },
-                    data: { isPaid: enabled, receivedCents: enabled ? receivedCents + dueCents : 0 },
+                    data: enabled
+                        ? { isPaid: true, receivedCents: job.receivedCents + job.dueCents, creditAppliedCents: job.creditCents }
+                        : { isPaid: false, receivedCents: 0 },
                 })
                 return { job: null, alerts: [] }
             }
@@ -290,7 +295,7 @@ export async function toggleJobStatus(jobId: number, field: unknown, enabled: bo
         })
 
         const [notification] = await Promise.all([
-            job ? notifyRacketReady(userId, job, { firstName: job.customer.firstName, email: job.customer.email ?? job.customer.player?.email ?? null }, stringer) : 'none' as const,
+            job ? notifyRacketReady(userId, job, job.dueCents, { firstName: job.customer.firstName, email: job.customer.email ?? job.customer.player?.email ?? null }, stringer) : 'none' as const,
             ...alerts.map((alert) => stringer.email ? sendMail({
                 to: stringer.email,
                 senderName: 'Cordage',

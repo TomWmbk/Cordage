@@ -137,10 +137,9 @@ fun CordageApp(vm: AppViewModel) {
                     vm.createJob(input, onDone = { newJob = false; client = null; requestsOpen = false; settingsOpen = false; tab = Tab.Plan }, onError = onError)
                 }
                 job != null -> JobScreen(
-                    o, job, busy = job.id in vm.busy,
+                    o, job,
                     onBack = { openJob = null },
-                    onAdvance = { fields, done -> vm.advance(listOf(job), fields, done) },
-                    onUndo = { vm.undoStep(job, it) },
+                    onToggle = { vm.toggle(job, it) },
                     onCustomer = { customerOf(job.customerId)?.let { client = it }; openJob = null },
                     onWhatsApp = job.phone?.let { phone -> { text: String -> whatsAppText(phone, text) } },
                     onEdit = { editJob = job },
@@ -150,7 +149,7 @@ fun CordageApp(vm: AppViewModel) {
                 c != null -> ClientDetailScreen(vm, c, onBack = { client = null }, onNewJob = { prefill = it; newJob = true }, onWhatsApp = whatsApp, onCall = call)
                 requestsOpen -> RequestsScreen(vm) { requestsOpen = false }
                 settingsOpen -> SettingsScreen(vm, onBack = { settingsOpen = false }, onExport = export)
-                tab == Tab.Plan -> PlanScreen(vm, onOpenJob = { openJob = it }, onOpenRequests = { requestsOpen = true }, onOpenSettings = { settingsOpen = true })
+                tab == Tab.Plan -> PlanScreen(vm, onOpenJob = { openJob = it }, onOpenRequests = { requestsOpen = true }, onOpenSettings = { settingsOpen = true }, onOpenStock = { tab = Tab.Stock })
                 tab == Tab.Clients -> ClientsScreen(vm) { client = it }
                 tab == Tab.Stock -> StockScreen(vm)
                 else -> StatsScreen(vm) { id -> customerOf(id)?.let { client = it } }

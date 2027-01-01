@@ -1,6 +1,7 @@
-import { availableStringReference } from '@/lib/reel-stock'
+import { availableStringReference, lowStock, lowStockSelect } from '@/lib/reel-stock'
 import { loadLengths } from '@/lib/reel-inventory'
 import { getReportJobs } from '@/lib/report-jobs'
+import { jobState } from '@/lib/activity-stats'
 import { smallestCut } from '@/lib/string-lengths'
 import { db as prisma } from '@/lib/db'
 import { NewJobForm, type EditableJob } from '@/components/new-job-form'
@@ -19,33 +20,26 @@ export default async function DashboardPage({
 }: {
     searchParams: Promise<{ edit?: string | string[] }>
 }) {
-    const { id: userId, laborPrice, readyMessage } = await requireRole('stringer')
+    const { id: userId, laborPrice, readyMessage, lowStockPoses } = await requireRole('stringer')
     const brands = await getRacketBrands(userId)
     const editId = Number((await searchParams).edit)
 
-    // Fetch active jobs (not fully complete) - only for current user
-    const activeJobs = await prisma.racketJob.findMany({
-        where: {
-            userId,
-            OR: [
-                { isDone: false },
-                { isPaid: false },
-                { isReturned: false }
-            ]
-        },
-        include: { customer: { select: { id: true, firstName: true, lastName: true, phone: true } } },
-        orderBy: {
-            createdAt: 'desc'
-        }
-    })
-
-    const [jobs, lengths, pendingStringing, pendingLinks] = await Promise.all([
+    const [jobs, lengths, pendingStringing, pendingLinks, stock] = await Promise.all([
         getReportJobs(userId),
         loadLengths(prisma, userId),
         prisma.stringingRequest.count({ where: { stringerId: userId, status: 'pending' } }),
         prisma.linkRequest.count({ where: { stringerId: userId, initiatedBy: 'player' } }),
+        prisma.stringReference.findMany({ where: { userId }, select: lowStockSelect }),
     ])
+    // Le plan de travail part des mêmes raquettes que l'encadré : mêmes montants, mêmes états.
+    const open = new Map(jobs.filter((job) => jobState(job) !== 'closed').map((job) => [job.id, job]))
+    const activeJobs = await prisma.racketJob.findMany({
+        where: { userId, id: { in: [...open.keys()] } },
+        include: { customer: { select: { id: true, firstName: true, lastName: true, phone: true } } },
+        orderBy: { createdAt: 'desc' },
+    })
     const pendingRequests = pendingStringing + pendingLinks
+    const lowReels = lowStock(stock, lowStockPoses, lengths)
 
     const jobToEdit = Number.isSafeInteger(editId) && editId > 0
         ? await prisma.racketJob.findFirst({ where: { id: editId, userId }, include: { customer: { select: { id: true, firstName: true, lastName: true, phone: true } } } })
@@ -75,6 +69,12 @@ export default async function DashboardPage({
                     <span aria-hidden="true">Voir →</span>
                 </Link>
             )}
+            {lowReels.length > 0 && (
+                <Link href="/stock" className="mb-6 flex items-center justify-between gap-3 border-l-2 border-red-600 bg-red-500/10 px-4 py-3 text-sm font-semibold text-ink hover:bg-red-500/15 dark:border-red-400 dark:text-white">
+                    <span>Stock bas · {lowReels.map(({ name, poses }) => `${name} (${poses === 0 ? 'vide' : `${poses} pose${poses > 1 ? 's' : ''}`})`).join(', ')}</span>
+                    <span aria-hidden="true" className="shrink-0">Voir →</span>
+                </Link>
+            )}
             <PageIntro
                 eyebrow="File active"
                 title="Plan de travail"
@@ -86,7 +86,7 @@ export default async function DashboardPage({
                 <NewJobForm brands={brands} key={editingJob?.id ?? 'new'} stringReferences={stringReferences} lengths={lengths} laborPrice={laborPrice} editingJob={editingJob} />
             </section>
 
-            <ActiveJobs readyTemplate={readyMessage} jobs={jobs} activeJobs={activeJobs.map((job) => ({ ...job, createdAt: job.createdAt.toISOString() }))} />
+            <ActiveJobs readyTemplate={readyMessage} jobs={jobs} activeJobs={activeJobs.map((job) => ({ ...job, ...open.get(job.id)! }))} />
         </main>
     )
 }

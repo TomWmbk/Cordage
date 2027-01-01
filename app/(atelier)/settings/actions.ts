@@ -7,6 +7,8 @@ import { ActionError, runAction } from '@/lib/action-result'
 import { renewSessionCookie } from '@/lib/session-token'
 import { SPORTS, parsePasswordChangeInput, parsePricingSettingsInput, parseProfileSettingsInput } from '@/lib/domain'
 import { parseReadyMessage } from '@/lib/ready-message'
+import { resetStockAlert } from '@/lib/reel-inventory'
+import { parseStockAlertsInput } from '@/lib/reel-stock'
 import { parseLengthsInput } from '@/lib/string-lengths'
 import { revalidatePath } from 'next/cache'
 
@@ -53,6 +55,28 @@ export async function updateStringingLengths(formData: FormData) {
             create: { userId, sport, ...parsed.data[sport] },
             update: parsed.data[sport],
         })))
+
+        revalidatePath('/settings')
+        revalidatePath('/dashboard')
+        revalidatePath('/stock')
+    })
+}
+
+export async function updateStockAlerts(formData: FormData) {
+    const { id: userId } = await requireRole('stringer')
+
+    return runAction(async () => {
+        const owned = await db.stringReference.findMany({ where: { userId }, select: { id: true } })
+        const parsed = parseStockAlertsInput(formData, owned.map(({ id }) => id))
+        if (!parsed.ok) throw new ActionError(parsed.error)
+        const { lowStockPoses, references } = parsed.data
+
+        await db.$transaction(async (transaction) => {
+            await transaction.user.update({ where: { id: userId }, data: { lowStockPoses } })
+            for (const { id, ...data } of references) await transaction.stringReference.updateMany({ where: { id, userId }, data })
+            // Un stock repassé au-dessus du nouveau seuil pourra prévenir de nouveau.
+            for (const { id } of owned) await resetStockAlert(transaction, id)
+        })
 
         revalidatePath('/settings')
         revalidatePath('/dashboard')

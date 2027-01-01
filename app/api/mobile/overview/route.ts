@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { requireRole } from '@/lib/auth'
-import { customerBalances, paymentForJob, paymentSelect } from '@/lib/customer-balance'
-import { availableStringReference, posesLeft } from '@/lib/reel-stock'
+import { customerBalances, paymentSelect, settleJobs } from '@/lib/customer-balance'
+import { availableStringReference, lowStock, lowStockSelect, posesLeft } from '@/lib/reel-stock'
 import { loadLengths } from '@/lib/reel-inventory'
 import { poseLength, smallestCut } from '@/lib/string-lengths'
+import { jobState } from '@/lib/activity-stats'
 import { DEFAULT_READY_MESSAGE, READY_FIELDS, renderReadyMessage } from '@/lib/ready-message'
 import { calculateJobPrice, formatUserReference, jobStringLabel } from '@/lib/domain'
 import { getRacketBrands } from '@/lib/racket-brands'
@@ -16,12 +17,7 @@ export async function GET() {
     const userId = user.id
     const lengths = await loadLengths(db, userId)
 
-    const [jobs, customers, allJobs, strings, pendingStringing, pendingLinks, brands, prices] = await Promise.all([
-        db.racketJob.findMany({
-            where: { userId, OR: [{ isDone: false }, { isPaid: false }, { isReturned: false }] },
-            include: { customer: { select: { id: true, firstName: true, lastName: true, phone: true } } },
-            orderBy: { createdAt: 'desc' },
-        }),
+    const [customers, allJobs, strings, pendingStringing, pendingLinks, brands, references] = await Promise.all([
         db.customer.findMany({
             where: { userId },
             orderBy: { firstName: 'asc' },
@@ -30,7 +26,7 @@ export async function GET() {
         db.racketJob.findMany({
             where: { userId },
             orderBy: { createdAt: 'desc' },
-            select: { customerId: true, createdAt: true, racketBrand: true, racketModel: true, tension: true, stringReferenceId: true, stringSource: true, stringName: true, crossStringSource: true, crossStringReferenceId: true, crossStringName: true, ...paymentSelect },
+            select: { id: true, customerId: true, isDone: true, isReturned: true, createdAt: true, racketBrand: true, racketModel: true, tension: true, stringReferenceId: true, stringSource: true, stringName: true, crossStringSource: true, crossStringReferenceId: true, crossStringName: true, ...paymentSelect },
         }),
         db.stringReference.findMany({
             where: { userId, ...availableStringReference(smallestCut(lengths)) },
@@ -40,9 +36,16 @@ export async function GET() {
         db.stringingRequest.count({ where: { stringerId: userId, status: 'pending' } }),
         db.linkRequest.count({ where: { stringerId: userId, initiatedBy: 'player' } }),
         getRacketBrands(userId),
-        db.stringReference.findMany({ where: { userId }, select: { id: true, price: true } }),
+        db.stringReference.findMany({ where: { userId }, select: { price: true, ...lowStockSelect } }),
     ])
-    const priceOf = new Map(prices.map((reference) => [reference.id, reference.price]))
+    // Le plan de travail part du même calcul que les stats et les clients : mêmes montants, mêmes états.
+    const open = new Map(settleJobs(allJobs).filter((job) => jobState(job) !== 'closed').map((job) => [job.id, job]))
+    const jobs = await db.racketJob.findMany({
+        where: { userId, id: { in: [...open.keys()] } },
+        include: { customer: { select: { id: true, firstName: true, lastName: true, phone: true } } },
+        orderBy: { createdAt: 'desc' },
+    })
+    const priceOf = new Map(references.map((reference) => [reference.id, reference.price]))
 
     const balances = customerBalances(allJobs)
     const lastJob = new Map<number, (typeof allJobs)[number]>()
@@ -55,10 +58,11 @@ export async function GET() {
     return NextResponse.json({
         ok: true,
         data: {
-            user: { username: user.username, email: user.email, laborPrice: user.laborPrice, reference: formatUserReference(user), readyTemplate: user.readyMessage ?? DEFAULT_READY_MESSAGE, readyFields: READY_FIELDS },
+            user: { username: user.username, email: user.email, laborPrice: user.laborPrice, lowStockPoses: user.lowStockPoses, reference: formatUserReference(user), readyTemplate: user.readyMessage ?? DEFAULT_READY_MESSAGE, readyFields: READY_FIELDS },
             lengths,
             brands,
             pendingRequests: pendingStringing + pendingLinks,
+            lowStock: lowStock(references, user.lowStockPoses, lengths),
             jobs: jobs.map((job) => ({
                 id: job.id,
                 customerId: job.customer.id,
@@ -85,13 +89,13 @@ export async function GET() {
                     cross: job.crossStringSource ? { stringPrice: job.crossStringReferenceId ? priceOf.get(job.crossStringReferenceId) ?? null : null, stringSource: job.crossStringSource === 'player' ? 'player' : 'shop' } : null,
                 }) - job.price) * 100) / 100),
                 priceLocked: job.isPaid || job.isReturned || (job.receivedCents ?? 0) > 0 || job.creditAppliedCents > 0,
-                receivedCents: paymentForJob(job).receivedCents,
-                dueCents: paymentForJob(job).dueCents,
+                receivedCents: open.get(job.id)!.receivedCents,
+                dueCents: open.get(job.id)!.dueCents,
                 isDone: job.isDone,
-                isPaid: job.isPaid,
+                isPaid: open.get(job.id)!.isPaid,
                 isReturned: job.isReturned,
                 createdAt: job.createdAt.toISOString(),
-                readyMessage: renderReadyMessage(user.readyMessage, { ...job, dueCents: paymentForJob(job).dueCents, customerFirstName: job.customer.firstName, atelierName: user.username }),
+                readyMessage: renderReadyMessage(user.readyMessage, { ...job, dueCents: open.get(job.id)!.dueCents, customerFirstName: job.customer.firstName, atelierName: user.username }),
             })),
             customers: customers.map((customer) => {
                 const last = lastJob.get(customer.id)

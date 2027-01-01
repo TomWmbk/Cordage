@@ -37,6 +37,7 @@ export default async function ClientsPage({
 
     const activityByCustomer = new Map(activity.map((row) => [row.customerId, row]))
     const balances = customerBalances(payments)
+    const owed = [...balances.values()].reduce((sum, balance) => sum + Math.min(0, balance), 0)
     const visibleCustomers = search ? customers.filter((customer) => customerMatchesSearch(customer, search)) : customers
 
     return (
@@ -55,7 +56,10 @@ export default async function ClientsPage({
 
             <div className={pageStyles.sectionHeader}>
                 <h2 className={pageStyles.sectionTitle}>Carnet</h2>
-                <span className={pageStyles.countBadge}>{visibleCustomers.length}</span>
+                <span className="flex items-center gap-3">
+                    {owed < 0 && <span className="text-sm font-bold tabular-nums text-red-700 dark:text-red-300">{balanceLabel(owed)}</span>}
+                    <span className={pageStyles.countBadge}>{visibleCustomers.length}</span>
+                </span>
             </div>
 
             {visibleCustomers.length === 0 ? (

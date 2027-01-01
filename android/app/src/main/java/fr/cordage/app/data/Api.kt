@@ -195,6 +195,11 @@ class Api(private val session: Session) {
         call("PUT", "/api/mobile/settings", obj(*metres.toList().toTypedArray()))
     }
 
+    // Clés : lowStockPoses, puis threshold_<id> (vide : seuil général) et email_<id> par cordage.
+    suspend fun setStockAlerts(values: Map<String, Any>) {
+        call("PATCH", "/api/mobile/settings", obj(*values.toList().toTypedArray()))
+    }
+
     suspend fun updateProfile(username: String, email: String?) {
         call("PATCH", "/api/mobile/profile", obj("username" to username, "email" to email))
         session.username = username

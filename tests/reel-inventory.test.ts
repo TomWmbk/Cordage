@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import test, { after } from 'node:test'
 import { PrismaClient } from '@prisma/client'
 
-import { claimStockAlert, consumeReel, loadLengths, restoreReels } from '../lib/reel-inventory.ts'
+import { claimStockAlert, consumeReel, loadLengths, resetStockAlert, restoreReels } from '../lib/reel-inventory.ts'
 import { DEFAULT_LENGTHS, cutsFor, formatMetres, parseLengthsInput, poseLength, smallestCut } from '../lib/string-lengths.ts'
 
 const folder = mkdtempSync(join(tmpdir(), 'cordage-'))
@@ -74,6 +74,20 @@ test('the low stock alert is claimed once, below five poses of the reference spo
     const low = await reference('Tennis', [[20_000, 5_000]], { lowStockEmail: true })
     assert.equal((await claimStockAlert(db, low))?.poses, 4)
     assert.equal(await claimStockAlert(db, low), null)
+})
+
+test('the alert follows the stringer threshold, or the one set on the reel', async () => {
+    const other = await db.user.create({ data: { username: 'lea', password: 'x', lowStockPoses: 10 } })
+    const reels = [[20_000, 9_000]] as [number, number][]
+    const inherits = await reference('Badminton', reels, { lowStockEmail: true, userId: other.id })
+    assert.deepEqual([(await claimStockAlert(db, inherits))?.poses, await claimStockAlert(db, inherits)], [9, null])
+    const own = await reference('Badminton', reels, { lowStockEmail: true, userId: other.id, lowStockPoses: 3 })
+    assert.equal(await claimStockAlert(db, own), null)
+
+    // Un seuil abaissé sous le stock restant réarme l'alerte.
+    await db.stringReference.update({ where: { id: inherits }, data: { lowStockPoses: 2 } })
+    await resetStockAlert(db, inherits)
+    assert.equal((await db.stringReference.findUniqueOrThrow({ where: { id: inherits } })).lowStockNotifiedAt, null)
 })
 
 test('lengths are set per sport, in metres, and each stringer keeps their own', async () => {
