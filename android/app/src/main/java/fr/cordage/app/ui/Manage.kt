@@ -175,6 +175,7 @@ fun ReelSheet(vm: AppViewModel, id: Int, startAdding: Boolean, onEdit: (Reel) ->
     var remaining by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var refused by remember { mutableStateOf<String?>(null) }
 
     fun openForm(source: ReelPurchase?, correcting: Boolean) {
         purchase = source?.let { fmtMoney(it.purchaseCents) } ?: ""
@@ -190,6 +191,11 @@ fun ReelSheet(vm: AppViewModel, id: Int, startAdding: Boolean, onEdit: (Reel) ->
             listOfNotNull(reel.sport ?: "tous sports", reel.type, "vente ${euro(reel.price)}", reel.costPerJob?.let { "coût ${euro(it)} / pose" }, if (reel.isInStock) null else "hors vente").joinToString(" · "),
             style = Type.small, color = p.muted,
         )
+        // Retirer la dernière bobine retire aussi le cordage de la vente.
+        if (!reel.isInStock) {
+            Text("Ce cordage n'est plus proposé dans une nouvelle pose.", style = Type.small, color = p.muted)
+            SecondaryButton("Remettre en vente", Modifier.fillMaxWidth()) { vm.resell(reel) }
+        }
         SectionTitle("Bobines", if (reel.remainingCm == null) "Stock non suivi" else "${metres(reel.remainingCm)} · ${reel.remaining ?: 0} poses de ${metres(reel.poseCm)}")
         reel.reels.forEach { r ->
             Row(Modifier.fillMaxWidth().background(p.surface).border(1.dp, p.line).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -219,6 +225,7 @@ fun ReelSheet(vm: AppViewModel, id: Int, startAdding: Boolean, onEdit: (Reel) ->
             // La liste va de la plus récente à la plus ancienne.
             PrimaryButton("Ajouter une bobine") { openForm(reel.reels.firstOrNull(), false) }
         }
+        ErrorText(refused)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SecondaryButton("Modifier", Modifier.weight(1f)) { onEdit(reel) }
             SecondaryButton("Supprimer", Modifier.weight(1f), color = p.debt) { confirmDelete = true }
@@ -226,7 +233,7 @@ fun ReelSheet(vm: AppViewModel, id: Int, startAdding: Boolean, onEdit: (Reel) ->
     }
     if (confirmDelete) {
         Confirm("Supprimer ${reel.name} ?", "Impossible si une bobine a été enregistrée : retirez-la plutôt de la vente.", "Supprimer",
-            onConfirm = { confirmDelete = false; vm.deleteReference(reel.id, onDone) }, onDismiss = { confirmDelete = false })
+            onConfirm = { confirmDelete = false; vm.deleteReference(reel.id, onDone) { refused = it } }, onDismiss = { confirmDelete = false })
     }
 }
 

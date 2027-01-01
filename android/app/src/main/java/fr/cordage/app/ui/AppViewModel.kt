@@ -174,7 +174,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (id == null) api.createReference(input) else api.updateReference(id, input)
         }
 
-    fun deleteReference(id: Int, onDone: () -> Unit) = act("Référence supprimée", onDone, reload = { reloadStock() }) { api.deleteReference(id) }
+    fun resell(reel: Reel) = act("${reel.name} remis en vente", reload = { reloadStock() }) {
+        api.updateReference(reel.id, ReferenceInput(reel.brand, reel.model, reel.sport, reel.gauge, reel.type, reel.price, isInStock = true, lowStockEmail = reel.lowStockEmail))
+    }
+
+    fun deleteReference(id: Int, onDone: () -> Unit, onError: (String) -> Unit) = act("Référence supprimée", onDone, onError, reload = { reloadStock() }) { api.deleteReference(id) }
 
     fun addReel(referenceId: Int, input: ReelInput, onDone: () -> Unit, onError: (String) -> Unit) =
         act("Bobine ajoutée", onDone, onError, reload = { reloadStock() }) { api.addReel(referenceId, input) }

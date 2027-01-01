@@ -1,10 +1,9 @@
 import { db } from './db'
 import { paymentSelect, settleJobs } from './customer-balance'
 import { customerDisplayName, stringDisplayName } from './domain'
-import { reelSelect } from './reel-stock'
-import type { StockReference, UsageJob } from './reel-usage'
+import type { ActivityJob, ShopString } from './activity-stats'
 
-export type ReportJob = UsageJob & { id: number; customerName: string; racket: string; receivedCents: number; creditCents: number }
+export type ReportJob = ActivityJob & { id: number; customerName: string; racket: string; receivedCents: number; creditCents: number }
 
 // Toutes les poses du cordeur, dans la forme lue par le bandeau du dashboard, les stats et l'app mobile.
 export async function getReportJobs(userId: number): Promise<ReportJob[]> {
@@ -16,7 +15,6 @@ export async function getReportJobs(userId: number): Promise<ReportJob[]> {
             racketBrand: true, racketModel: true,
             stringName: true, stringSource: true, stringReferenceId: true,
             crossStringSource: true, crossStringName: true, crossStringReferenceId: true,
-            reelPurchaseId: true, reelCm: true, crossReelPurchaseId: true, crossReelCm: true,
             ...paymentSelect,
             customer: { select: { firstName: true, lastName: true } },
         },
@@ -29,18 +27,11 @@ export async function getReportJobs(userId: number): Promise<ReportJob[]> {
     }))
 }
 
-// Tous les cordages et leurs bobines, y compris terminées ou retirées de la vente.
-export async function getStockReferences(userId: number): Promise<StockReference[]> {
+// Tous les cordages du stock, y compris ceux retirés de la vente.
+export async function getShopStrings(userId: number): Promise<ShopString[]> {
     const references = await db.stringReference.findMany({
         where: { userId },
-        select: {
-            id: true, brand: true, model: true, gauge: true, sport: true, isInStock: true, jobsPerReel: true,
-            purchases: { orderBy: { id: 'asc' }, select: reelSelect },
-        },
+        select: { id: true, brand: true, model: true, gauge: true, sport: true, isInStock: true },
     })
-    return references.map(({ brand, model, gauge, purchases, ...reference }) => ({
-        ...reference,
-        name: stringDisplayName({ brand, model, gauge }),
-        purchases: purchases.map((reel) => ({ ...reel, createdAt: reel.createdAt.toISOString() })),
-    }))
+    return references.map(({ id, sport, isInStock, ...reference }) => ({ id, sport, isInStock, name: stringDisplayName(reference) }))
 }

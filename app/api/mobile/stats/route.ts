@@ -1,10 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireRole } from '@/lib/auth'
 import { STATE_FILTERS, activityStats, filterJobs, parseJobFilter } from '@/lib/activity-stats'
-import { getReportJobs, getStockReferences } from '@/lib/report-jobs'
-import { allReels, reelUsage } from '@/lib/reel-usage'
-import { loadLengths } from '@/lib/reel-inventory'
-import { db } from '@/lib/db'
+import { getReportJobs, getShopStrings } from '@/lib/report-jobs'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,8 +9,8 @@ export const dynamic = 'force-dynamic'
 export async function GET(request: Request) {
     const { id: userId } = await requireRole('stringer')
     const filter = parseJobFilter(new URL(request.url).searchParams)
-    const [all, references, lengths] = await Promise.all([getReportJobs(userId), getStockReferences(userId), loadLengths(db, userId)])
-    const { states, ...stats } = activityStats(all, filter, new Date(), references)
+    const [all, strings] = await Promise.all([getReportJobs(userId), getShopStrings(userId)])
+    const { states, ...stats } = activityStats(all, filter, new Date(), strings)
     const years = [...new Set([new Date().getUTCFullYear(), ...all.map((job) => Number(job.createdAt.slice(0, 4)))])].sort((a, b) => b - a)
 
     return NextResponse.json({
@@ -21,8 +18,6 @@ export async function GET(request: Request) {
         data: {
             ...stats,
             years,
-            usage: reelUsage(all, references, lengths, filter),
-            allReels: allReels(all, references, lengths),
             states: STATE_FILTERS.map((state) => ({ state, count: states[state] })),
             jobs: filter.state ? filterJobs(all, filter).slice(0, 50).map(({ id, customerId, customerName, sport, racket, price, dueCents, isReturned, createdAt }) => ({ id, customerId, customerName, sport, racket, price, dueCents, isReturned, createdAt })) : [],
             // Lus par les versions 0.2 à 0.4 de l'app Android.
