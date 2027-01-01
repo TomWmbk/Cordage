@@ -1,4 +1,4 @@
-import { balanceLabel, customerBalance } from '@/lib/customer-balance'
+import { balanceLabel, customerBalance, settleJobs } from '@/lib/customer-balance'
 import { notFound } from 'next/navigation'
 import { db } from '@/lib/db'
 import { PageIntro } from '@/components/page-intro'
@@ -81,7 +81,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                     <div className={pageStyles.emptyState}>Aucune pose pour ce client.</div>
                 ) : (
                     <div className="space-y-4">
-                        {customer.jobs.map((job) => (
+                        {settleJobs(customer.jobs).map((job) => (
                             <JobRow key={job.id} readyTemplate={readyMessage} job={{
                                 ...job,
                                 createdAt: job.createdAt.toISOString(),

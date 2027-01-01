@@ -3,7 +3,7 @@ import { deleteCustomer, updateCustomer } from '@/app/(atelier)/clients/actions'
 import { actionResponse, readJson, routeId, toFormData } from '@/lib/mobile-api'
 import { db } from '@/lib/db'
 import { requireRole } from '@/lib/auth'
-import { customerBalance, paymentSelect } from '@/lib/customer-balance'
+import { customerBalance, paymentSelect, settleJobs } from '@/lib/customer-balance'
 import { jobStringLabel } from '@/lib/domain'
 
 export const dynamic = 'force-dynamic'
@@ -17,7 +17,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
             include: {
                 jobs: {
                     orderBy: { createdAt: 'desc' },
-                    select: { id: true, sport: true, createdAt: true, tension: true, racketBrand: true, racketModel: true, stringName: true, stringSource: true, crossStringName: true, crossStringSource: true, isDone: true, ...paymentSelect },
+                    select: { id: true, customerId: true, sport: true, createdAt: true, tension: true, racketBrand: true, racketModel: true, stringName: true, stringSource: true, crossStringName: true, crossStringSource: true, isDone: true, isReturned: true, ...paymentSelect },
                 },
             },
         })
@@ -36,7 +36,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
             defaultTension: customer.defaultTension,
             linked: customer.playerId !== null,
             balanceCents: customerBalance(customer.jobs),
-            jobs: customer.jobs.map((job) => ({
+            jobs: settleJobs(customer.jobs).map((job) => ({
                 id: job.id,
                 sport: job.sport,
                 createdAt: job.createdAt.toISOString(),

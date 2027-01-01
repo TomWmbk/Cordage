@@ -2,11 +2,11 @@
 
 import { setJobPayment, toggleJobStatus } from '@/app/actions'
 import { Input } from '@/components/input'
-import { paymentForJob } from '@/lib/customer-balance'
 import { Button } from '@/components/button'
-import { Hammer, Euro, CheckCircle2, Clock, PackageCheck, UserRound, Pencil, MessageCircle } from 'lucide-react'
+import { Clock, PackageCheck, UserRound, Pencil, MessageCircle } from 'lucide-react'
 import Link from 'next/link'
 import { DeleteJobButton } from '@/components/delete-job-button'
+import { JOB_STEPS, JobRing } from '@/components/job-ring'
 import { cn, onFormSubmit } from '../lib/utils'
 import { canToggleJobStatus, customerDisplayName, formatEuros, jobStringLabel, whatsappLink, type JobStatusField } from '@/lib/domain'
 import { renderReadyMessage } from '@/lib/ready-message'
@@ -14,12 +14,12 @@ import { JOB_STATE_LABELS, jobState, type JobState } from '@/lib/activity-stats'
 import { useSession } from 'next-auth/react'
 import { useState, useTransition } from 'react'
 
-const STATE_STYLES: Record<JobState, { dot: string; text: string }> = {
-    'todo': { dot: 'status-dot--todo', text: 'text-clay' },
-    'ready-unpaid': { dot: 'status-dot--ready', text: 'text-acid' },
-    'ready-paid': { dot: 'status-dot--ready', text: 'text-acid' },
-    'returned-unpaid': { dot: 'status-dot--returned', text: 'text-greenset' },
-    'closed': { dot: 'status-dot--done', text: 'text-muted' },
+const STATE_TEXT: Record<JobState, string> = {
+    'todo': 'text-muted',
+    'ready-unpaid': 'text-acid',
+    'ready-paid': 'text-acid',
+    'returned-unpaid': 'text-greenset',
+    'closed': 'text-muted',
 }
 
 interface JobRowProps {
@@ -39,8 +39,10 @@ interface JobRowProps {
         price: number
         createdAt: Date | string
         isDone: boolean
-        receivedCents: number | null
-        creditAppliedCents: number
+        // Calculés par settleJobs, avec toutes les raquettes du client.
+        receivedCents: number
+        creditCents: number
+        dueCents: number
         isPaid: boolean
         isReturned: boolean
         stringName: string | null
@@ -55,21 +57,16 @@ export function JobRow({ job, readyTemplate }: JobRowProps) {
     const [error, setError] = useState('')
     const [notice, setNotice] = useState('')
     const [paymentOpen, setPaymentOpen] = useState(false)
-    const payment = paymentForJob(job)
     const { data: session } = useSession()
     const readyLink = job.isDone && !job.isReturned && job.customer.phone
         ? whatsappLink(job.customer.phone, renderReadyMessage(readyTemplate, {
             ...job,
-            dueCents: payment.dueCents,
             customerFirstName: job.customer.firstName,
             atelierName: session?.user?.name ?? 'Votre cordeur',
         }))
         : null
     const state = jobState(job)
     const statusLabel = JOB_STATE_LABELS[state].one
-
-    const canToggleDone = canToggleJobStatus(job, 'isDone')
-    const canToggleReturned = canToggleJobStatus(job, 'isReturned')
 
     const toggle = (field: JobStatusField) => {
         setError('')
@@ -109,10 +106,7 @@ export function JobRow({ job, readyTemplate }: JobRowProps) {
             {/* Left: Info */}
             <div className="flex w-full min-w-0 items-start gap-3 md:w-auto md:items-center md:gap-4">
                 <div className="flex h-14 w-14 shrink-0 items-center justify-center" title={statusLabel}>
-                    <span className={cn('status-dot', STATE_STYLES[state].dot)}>
-                        {state === 'closed' && <CheckCircle2 className="h-5 w-5" aria-hidden="true" />}
-                    </span>
-                    <span className="sr-only">{statusLabel}</span>
+                    <JobRing job={job} />
                 </div>
                 <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
@@ -160,22 +154,20 @@ export function JobRow({ job, readyTemplate }: JobRowProps) {
                             })()}
                         </span>
                     </div>
-                    <p className={cn('mt-2 text-xs font-bold', STATE_STYLES[state].text)}>{statusLabel}</p>
+                    <p className={cn('mt-2 text-xs font-bold', STATE_TEXT[state])}>{statusLabel}{state === 'todo' && job.isPaid && ', déjà payée'}</p>
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-                        {payment.creditCents > 0 && <span>Crédit utilisé {formatEuros(payment.creditCents / 100)}</span>}
-                        {payment.receivedCents > 0 && <span>Reçu {formatEuros(payment.receivedCents / 100)}</span>}
-                        {payment.dueCents > 0 && (job.isReturned
-                            ? <span className="font-bold text-red-700 dark:text-red-300">Solde {formatEuros(-payment.dueCents / 100)}</span>
-                            : <span>Reste à régler {formatEuros(payment.dueCents / 100)}</span>)}
+                        {job.creditCents > 0 && <span>Crédit utilisé {formatEuros(job.creditCents / 100)}</span>}
+                        {job.receivedCents > 0 && <span>Reçu {formatEuros(job.receivedCents / 100)}</span>}
+                        {job.dueCents > 0 && <span className="font-bold text-red-700 dark:text-red-300">À encaisser {formatEuros(-job.dueCents / 100)}</span>}
                         <button type="button" aria-expanded={paymentOpen} onClick={() => setPaymentOpen(!paymentOpen)} className="font-semibold text-ink underline underline-offset-4 dark:text-white">
-                            {paymentOpen ? 'Fermer' : payment.receivedCents > 0 ? 'Corriger le montant reçu' : 'Saisir le montant reçu'}
+                            {paymentOpen ? 'Fermer' : job.receivedCents > 0 ? 'Corriger le montant reçu' : 'Saisir le montant reçu'}
                         </button>
                     </div>
                     {paymentOpen && (
                         <form onSubmit={onFormSubmit(savePayment)} className="mt-2 flex flex-wrap items-end gap-2">
                             <label className="grid gap-1 text-xs">
                                 Total reçu pour cette pose (€)
-                                <Input name="received" inputMode="decimal" defaultValue={(payment.receivedCents / 100 || payment.dueCents / 100).toFixed(2)} required className="h-9 w-36" />
+                                <Input name="received" inputMode="decimal" defaultValue={(job.receivedCents / 100 || job.dueCents / 100).toFixed(2)} required className="h-9 w-36" />
                             </label>
                             <Button size="sm" type="submit" disabled={isPending}>Enregistrer</Button>
                         </form>
@@ -193,66 +185,29 @@ export function JobRow({ job, readyTemplate }: JobRowProps) {
 
             {/* Right: Actions */}
             <div className="grid w-full grid-cols-3 gap-2 md:flex md:w-auto md:justify-end">
-
-                <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => toggle('isDone')}
-                    disabled={isPending || !canToggleDone}
-                    title={!canToggleDone ? 'Marquez d’abord la raquette comme non rendue' : undefined}
-                    aria-label={job.isDone ? 'Marquer comme non fait' : 'Marquer comme fait'}
-                    aria-pressed={job.isDone}
-                    className={cn(
-                        "min-w-0 gap-1.5 px-2 md:px-3",
-                        job.isDone
-                            ? "bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100 hover:text-blue-800 dark:bg-blue-900/30 dark:border-blue-800 dark:text-blue-400 dark:hover:bg-blue-900/50 dark:hover:text-blue-300"
-                            : "text-muted hover:text-ink dark:hover:text-white"
-                    )}
-                >
-                    <Hammer className="w-4 h-4" />
-                    <span>Fait</span>
-                </Button>
-
-                <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                        if (job.isPaid && (payment.creditCents > 0 || payment.receivedCents > Math.round(job.price * 100))) setPaymentOpen(true)
-                        else toggle('isPaid')
-                    }}
-                    disabled={isPending}
-                    aria-label={job.isPaid ? 'Marquer comme non payé' : 'Marquer comme payé'}
-                    aria-pressed={job.isPaid}
-                    className={cn(
-                        "min-w-0 gap-1.5 px-2 md:px-3",
-                        job.isPaid
-                            ? "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800 dark:bg-emerald-900/30 dark:border-emerald-800 dark:text-emerald-400 dark:hover:bg-emerald-900/50 dark:hover:text-emerald-300"
-                            : "text-muted hover:text-ink dark:hover:text-white"
-                    )}
-                >
-                    <Euro className="w-4 h-4" />
-                    <span>Payé</span>
-                </Button>
-
-                <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => toggle('isReturned')}
-                    disabled={isPending || !canToggleReturned}
-                    title={!canToggleReturned ? 'Marquez d’abord la raquette comme faite' : undefined}
-                    aria-label={job.isReturned ? 'Marquer comme non rendu' : 'Marquer comme rendu'}
-                    aria-pressed={job.isReturned}
-                    className={cn(
-                        "min-w-0 gap-1.5 px-2 md:px-3",
-                        job.isReturned
-                            ? "bg-orange-50 border-orange-200 text-orange-700 hover:bg-orange-100 hover:text-orange-800 dark:bg-orange-900/30 dark:border-orange-800 dark:text-orange-400 dark:hover:bg-orange-900/50 dark:hover:text-orange-300"
-                            : "text-muted hover:text-ink dark:hover:text-white"
-                    )}
-                >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Rendu</span>
-                </Button>
-
+                {JOB_STEPS.map(({ field, label, on, off, icon: Icon, active, iconColor }) => {
+                    const allowed = canToggleJobStatus(job, field)
+                    return (
+                        <Button
+                            key={field}
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                                // Un crédit ou un trop-perçu se corrige au montant près, pas d'un clic.
+                                if (field === 'isPaid' && job.isPaid && (job.creditCents > 0 || job.receivedCents > Math.round(job.price * 100))) setPaymentOpen(true)
+                                else toggle(field)
+                            }}
+                            disabled={isPending || !allowed}
+                            title={allowed ? undefined : field === 'isDone' ? 'Marquez d’abord la raquette comme non rendue' : 'Marquez d’abord la raquette comme faite'}
+                            aria-label={job[field] ? off : on}
+                            aria-pressed={job[field]}
+                            className={cn('min-w-0 gap-1.5 px-2 md:px-3', job[field] ? active : 'text-muted hover:text-ink dark:hover:text-white')}
+                        >
+                            <Icon className={cn('h-4 w-4', job[field] && iconColor)} aria-hidden="true" />
+                            <span>{label}</span>
+                        </Button>
+                    )
+                })}
             </div>
         </article>
     )

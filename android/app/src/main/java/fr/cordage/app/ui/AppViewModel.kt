@@ -20,9 +20,13 @@ import fr.cordage.app.data.SessionExpired
 import fr.cordage.app.data.Session
 import fr.cordage.app.data.Stats
 import fr.cordage.app.data.StatsFilter
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.math.roundToInt
 
 data class Message(val text: String, val undo: (() -> Unit)? = null)
 
@@ -48,7 +52,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         internal set
     var refreshing by mutableStateOf(false)
         private set
-    // Poses dont une action est en cours : leurs boutons attendent.
+    // Poses en cours d'encaissement : le bouton attend.
     var busy by mutableStateOf(setOf<Int>())
         private set
 
@@ -201,41 +205,66 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         customer?.let { customer = api.customer(it.id) }
     }
 
-    // Coche des étapes sur une ou plusieurs poses, dans l'ordre. L'annulation remet chaque pose comme avant.
-    fun advance(jobs: List<Job>, fields: List<String>, done: String) = run {
+    // Décocher « payé » efface le montant reçu : un acompte d'avant est remis.
+    private suspend fun uncheck(job: Job, field: String) {
+        if (field == Step.Paye.field && job.receivedCents > 0) api.setReceived(job.id, "${job.receivedCents / 100}.${"%02d".format(job.receivedCents % 100)}")
+        else api.setStatus(job.id, field, false)
+    }
+
+    private fun patch(id: Int, change: (Job) -> Job) {
+        overview = overview?.let { o -> o.copy(jobs = o.jobs.map { if (it.id == id) change(it) else it }) }
+    }
+
+    private fun Job.with(step: Step, on: Boolean) = when (step) {
+        Step.Fait -> copy(isDone = on)
+        Step.Rendu -> copy(isReturned = on)
+        Step.Paye -> copy(isPaid = on, dueCents = if (on) 0 else (price * 100).roundToInt())
+    }
+
+    private val sending = Mutex()
+    private var pending = 0
+
+    // Un des trois boutons d'une raquette. L'écran change tout de suite, puis les envois partent dans l'ordre des touches.
+    fun toggle(job: Job, step: Step) = run {
+        val on = !job.progress.has(step)
+        val updated = job.with(step, on)
+        val finished = updated.isDone && updated.isReturned && updated.isPaid
+        patch(job.id) { it.with(step, on) }
+        pending++
+        try {
+            sending.withLock { api.setStatus(job.id, step.field, on) }
+            // Le temps de voir la pastille complète avant que la raquette quitte le plan.
+            if (finished) delay(600)
+        } catch (e: Exception) {
+            patch(job.id) { it.with(step, !on).copy(dueCents = job.dueCents) }
+            throw e
+        } finally {
+            pending--
+            if (pending == 0) runCatching { reloadAll() }
+        }
+        if (finished) say("Raquette de ${job.customerName} terminée") { run { uncheck(job, step.field); reloadAll() } }
+    }
+
+    // Encaisse plusieurs raquettes d'un client. L'annulation remet chacune comme avant.
+    fun collect(jobs: List<Job>, done: String) = run {
         val ids = jobs.map { it.id }.toSet()
         if (ids.any { it in busy }) return@run
         busy = busy + ids
-        val changed = mutableListOf<Pair<Job, String>>()
+        val paid = mutableListOf<Job>()
         try {
-            for (job in jobs) for (field in fields) {
-                api.setStatus(job.id, field, true)
-                changed += job to field
+            for (job in jobs) {
+                api.setStatus(job.id, Step.Paye.field, true)
+                paid += job
             }
         } catch (e: SessionExpired) {
             throw e
         } catch (e: Exception) {
-            throw if (changed.isEmpty()) e else Exception("${changed.map { it.first.id }.distinct().size} sur ${jobs.size} enregistrées. ${e.message}")
+            throw if (paid.isEmpty()) e else Exception("${paid.size} sur ${jobs.size} enregistrées. ${e.message}")
         } finally {
             busy = busy - ids
             runCatching { reloadAll() }
         }
-        say(done) {
-            run {
-                changed.reversed().forEach { (job, field) ->
-                    // Un acompte déjà reçu ne doit pas disparaître avec l'annulation.
-                    if (field == "isPaid" && job.receivedCents > 0) api.setReceived(job.id, "${job.receivedCents / 100}.${"%02d".format(job.receivedCents % 100)}")
-                    else api.setStatus(job.id, field, false)
-                }
-                reloadAll()
-            }
-        }
-    }
-
-    // Décoche une étape touchée par erreur.
-    fun undoStep(job: Job, field: String) = run {
-        api.setStatus(job.id, field, false)
-        reloadAll()
+        say(done) { run { paid.forEach { uncheck(it, Step.Paye.field) }; reloadAll() } }
     }
 
     fun delete(job: Job) = run {
@@ -249,6 +278,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setLengths(metres: Map<String, String>, onDone: () -> Unit, onError: (String) -> Unit) =
         act("Longueurs enregistrées", onDone, onError) { api.setLengths(metres) }
+
+    fun setStockAlerts(values: Map<String, Any>, onDone: () -> Unit, onError: (String) -> Unit) =
+        act("Alertes enregistrées", onDone, onError, reload = { reloadStock() }) { api.setStockAlerts(values) }
 
     fun setReadyMessage(text: String, onDone: () -> Unit, onError: (String) -> Unit) =
         act("Message enregistré", onDone, onError) { api.setReadyMessage(text) }

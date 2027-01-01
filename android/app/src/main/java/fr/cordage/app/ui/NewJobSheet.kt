@@ -78,7 +78,8 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onClose
     val p = LocalPalette.current
     val start = prefill ?: job?.let { j -> overview.customers.firstOrNull { it.id == j.customerId } }
     var newClient by remember { mutableStateOf(start == null) }
-    var name by remember { mutableStateOf("") }
+    var firstName by remember { mutableStateOf("") }
+    var lastName by remember { mutableStateOf("") }
     var customer by remember { mutableStateOf(start) }
     var search by remember { mutableStateOf(start?.fullName ?: "") }
     var sport by remember { mutableStateOf(job?.sport ?: start?.sport ?: "Tennis") }
@@ -120,7 +121,6 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onClose
     var crosses by remember { mutableStateOf(t2) }
     var discount by remember { mutableStateOf(job?.discount?.takeIf { it > 0 }?.let { fmt(it) } ?: "") }
     var received by remember { mutableStateOf("") }
-    var applyCredit by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
 
@@ -131,7 +131,6 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onClose
         mainsString = if (c.lastStringSource == "player") PLAYER else known(c.lastStringId) ?: mainsString
         hybrid = c.lastCrossStringSource != null
         crossString = if (c.lastCrossStringSource == "player") PLAYER else known(c.lastCrossStringId)
-        applyCredit = false
     }
 
     val cuts = overview.lengths[sport]
@@ -144,7 +143,7 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onClose
     val quote = if (sameStrings) job!!.price + job.discount else standard
     val discountValue = discount.replace(',', '.').toDoubleOrNull() ?: 0.0
     val total = if (job?.priceLocked == true) job.price else maxOf(0.0, ((quote - discountValue) * 100).roundToInt() / 100.0)
-    val credit = customer?.takeIf { job == null && !newClient }?.balanceCents?.coerceAtLeast(0) ?: 0
+    val credit = customer?.takeIf { job == null && !newClient }?.let { overview.balanceOf(it) }?.coerceAtLeast(0) ?: 0
     val tension = if (crosses == null) fmt(mains) else "${fmt(mains)}/${fmt(crosses!!)}"
     var extras by remember { mutableStateOf(discount.isNotEmpty()) }
 
@@ -161,8 +160,10 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onClose
         } else Label("Client")
         Spacer(Modifier.height(8.dp))
         if (newClient) {
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), placeholder = { Text("Prénom et nom") }, singleLine = true, colors = fieldColors(),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field("Prénom", firstName, { firstName = it }, Modifier.weight(1f), capitalize = true)
+                Field("Nom", lastName, { lastName = it }, Modifier.weight(1f), capitalize = true)
+            }
         } else {
             var open by remember { mutableStateOf(false) }
             val matches = overview.customers.filter { it.fullName.contains(search.trim(), ignoreCase = true) }.take(8)
@@ -242,10 +243,10 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onClose
             if (job == null) Field("Déjà payé (€)", received, { received = it }, Modifier.weight(1f), KeyboardType.Decimal)
         }
         if (credit > 0) {
-            Row(Modifier.fillMaxWidth().clickable { applyCredit = !applyCredit }, verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(applyCredit, { applyCredit = it }, colors = CheckboxDefaults.colors(checkedColor = p.ink, checkmarkColor = p.bg))
-                Text("Utiliser son crédit (${euroCents(minOf(credit, (total * 100).roundToInt()))})", style = Type.small.copy(fontWeight = FontWeight.Bold), color = p.ink)
-            }
+            // Le crédit du client est déduit tout seul, une fois l'acompte compté.
+            val left = maxOf(0, ((total - (received.replace(',', '.').toDoubleOrNull() ?: 0.0)) * 100).roundToInt())
+            val used = minOf(credit, left)
+            Text("Crédit déduit : ${euroCents(used)} · reste ${euroCents(left - used)}", style = Type.small.copy(fontWeight = FontWeight.Bold), color = p.ink)
         }
         error?.let { Text(it, style = Type.small.copy(fontWeight = FontWeight.Bold), color = p.debt) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -255,8 +256,7 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onClose
             else if (!extras) LinkText(if (job == null) "Remise, acompte" else "Remise", p.muted) { extras = true }
         }
         PrimaryButton(if (sending) "Enregistrement…" else if (job == null) "Ajouter au plan" else "Enregistrer", Modifier.weight(1f), enabled = !sending) {
-            val parts = name.trim().split(Regex("\\s+"))
-            val first = if (newClient) parts.firstOrNull().orEmpty() else customer?.firstName.orEmpty()
+            val first = if (newClient) firstName.trim() else customer?.firstName.orEmpty()
             error = when {
                 first.isBlank() -> if (newClient) "Indiquez le prénom du client." else "Choisissez un client dans la liste."
                 brand.isBlank() -> "Indiquez la marque de la raquette."
@@ -269,7 +269,7 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onClose
                 NewJob(
                     customerId = if (newClient) null else customer?.id,
                     firstName = first,
-                    lastName = if (newClient) parts.drop(1).joinToString(" ").ifBlank { null } else customer?.lastName,
+                    lastName = if (newClient) lastName.trim().ifBlank { null } else customer?.lastName,
                     sport = sport,
                     racketBrand = brand.trim(),
                     racketModel = model.trim().ifBlank { null },
@@ -283,7 +283,7 @@ fun NewJobForm(overview: Overview, prefill: Customer?, job: Job? = null, onClose
                     crossPlayerStringName = crossPlayerName.trim().ifBlank { null }.takeIf { hybrid && crossString == PLAYER },
                     discount = discountValue.takeIf { it > 0 && job?.priceLocked != true },
                     received = received.replace(',', '.').ifBlank { null }.takeIf { job == null },
-                    applyCredit = applyCredit && credit > 0,
+                    applyCredit = credit > 0,
                 ),
             ) { error = it; sending = false }
         }

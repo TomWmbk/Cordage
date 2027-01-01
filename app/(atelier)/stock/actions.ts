@@ -28,6 +28,7 @@ export async function getStringReferences() {
             type: true,
             isInStock: true,
             lowStockEmail: true,
+            lowStockPoses: true,
             purchases: { orderBy: { id: 'asc' }, select: reelSelect },
         },
     })

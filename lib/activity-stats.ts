@@ -1,9 +1,11 @@
-import { paymentForJob, toCents, type JobPayment } from './customer-balance.ts'
+import { toCents } from './customer-balance.ts'
 import { SPORTS, jobStringLabel, type Sport } from './domain.ts'
 
-export type ActivityJob = JobPayment & {
+// dueCents et isPaid viennent de settleJobs.
+export type ActivityJob = {
+    price: number; isPaid: boolean; dueCents: number;
     createdAt: string; materialCost: number | null; cost: number;
-    isDone: boolean; customerId: number; sport: string;
+    isDone: boolean; isReturned: boolean; customerId: number; customerName: string; sport: string;
     stringName: string | null; stringSource: string; stringReferenceId: number | null;
     crossStringSource?: string | null; crossStringName?: string | null; crossStringReferenceId?: number | null;
 }
@@ -86,23 +88,18 @@ export function countStates(jobs: ActivityJob[]) {
     return counts
 }
 
-// Reste dû en centimes. Une raquette rendue est décomptée tout de suite ; avant, rien n'est encore dû.
-function duesOf(job: ActivityJob) {
-    const { dueCents } = paymentForJob(job)
-    return job.isReturned ? { debt: dueCents, upcoming: 0 } : { debt: 0, upcoming: dueCents }
-}
-
 export function sportBreakdown(jobs: ActivityJob[]) {
-    const rows = new Map<string, { sport: string; total: number; todo: number; ready: number; returned: number; returnedUnpaid: number; due: number }>()
+    const rows = new Map<string, { sport: string; total: number; todo: number; ready: number; returned: number; returnedUnpaid: number; unpaid: number; due: number }>()
     for (const job of jobs) {
-        const row = rows.get(job.sport) ?? { sport: job.sport, total: 0, todo: 0, ready: 0, returned: 0, returnedUnpaid: 0, due: 0 }
+        const row = rows.get(job.sport) ?? { sport: job.sport, total: 0, todo: 0, ready: 0, returned: 0, returnedUnpaid: 0, unpaid: 0, due: 0 }
         const state = jobState(job)
         row.total++
         if (state === 'todo') row.todo++
         else if (state === 'returned-unpaid' || state === 'closed') row.returned++
         else row.ready++
         if (state === 'returned-unpaid') row.returnedUnpaid++
-        row.due += duesOf(job).debt / 100
+        if (job.dueCents > 0) row.unpaid++
+        row.due += job.dueCents / 100
         rows.set(job.sport, row)
     }
     return [...rows.values()].sort((a, b) => b.total - a.total)
@@ -116,32 +113,38 @@ export function weekRhythm(jobs: ActivityJob[]) {
 }
 
 function settledEuros(job: ActivityJob) {
-    return (toCents(job.price) - paymentForJob(job).dueCents) / 100
+    return (toCents(job.price) - job.dueCents) / 100
 }
 
-// Un point par jour sur un mois, par mois jusqu'à deux ans, par année au-delà.
-export function timeline(jobs: ActivityJob[], period: Period, now = new Date()) {
+// Une case par jour sur un mois, par mois jusqu'à deux ans, par année au-delà.
+export function periodBuckets(jobs: { createdAt: string }[], period: Period, now = new Date()) {
     const first = jobs.reduce((min, job) => job.createdAt < min ? job.createdAt : min, now.toISOString())
     const start = rollingStart(period, now) ?? (period === 'all' ? new Date(first) : new Date(Date.UTC(period as number, 0, 1)))
     const end = typeof period === 'number' ? new Date(Date.UTC(period, 11, 31)) : now
     const monthSpan = (end.getUTCFullYear() - start.getUTCFullYear()) * 12 + end.getUTCMonth() - start.getUTCMonth()
-    const unit = period === '1m' ? 'day' : monthSpan < 24 ? 'month' : 'year'
+    const unit: 'day' | 'month' | 'year' = period === '1m' ? 'day' : monthSpan < 24 ? 'month' : 'year'
     const keyLength = { day: 10, month: 7, year: 4 }[unit]
 
-    const points = new Map<string, { label: string; volume: number; revenue: number }>()
+    const buckets: { key: string; label: string }[] = []
     const cursor = new Date(Date.UTC(start.getUTCFullYear(), unit === 'year' ? 0 : start.getUTCMonth(), unit === 'day' ? start.getUTCDate() : 1))
     while (cursor <= end) {
         const label = unit === 'year' ? String(cursor.getUTCFullYear()) : cursor.toLocaleDateString('fr-FR', {
             timeZone: 'UTC',
             ...(unit === 'day' ? { day: 'numeric', month: 'numeric' } : { month: 'short', ...(typeof period === 'number' ? {} : { year: '2-digit' }) }),
         })
-        points.set(cursor.toISOString().slice(0, keyLength), { label, volume: 0, revenue: 0 })
+        buckets.push({ key: cursor.toISOString().slice(0, keyLength), label })
         if (unit === 'day') cursor.setUTCDate(cursor.getUTCDate() + 1)
         else if (unit === 'month') cursor.setUTCMonth(cursor.getUTCMonth() + 1)
         else cursor.setUTCFullYear(cursor.getUTCFullYear() + 1)
     }
+    return { unit, buckets, keyOf: (job: { createdAt: string }) => job.createdAt.slice(0, keyLength) }
+}
+
+export function timeline(jobs: ActivityJob[], period: Period, now = new Date()) {
+    const { buckets, keyOf } = periodBuckets(jobs, period, now)
+    const points = new Map(buckets.map(({ key, label }) => [key, { label, volume: 0, revenue: 0 }]))
     for (const job of jobs) {
-        const point = points.get(job.createdAt.slice(0, keyLength))
+        const point = points.get(keyOf(job))
         if (!point) continue
         point.revenue += settledEuros(job)
         if (job.isDone) point.volume++
@@ -149,27 +152,63 @@ export function timeline(jobs: ActivityJob[], period: Period, now = new Date()) 
     return [...points.values()]
 }
 
+export type ShopString = { id: number; name: string; sport: string | null; isInStock: boolean }
+
+// Les cordages en vente apparaissent dans les stats même s'ils n'ont pas servi.
+export function stringsInStock<T extends ShopString>(strings: T[], { sport }: JobFilter) {
+    return strings.filter((string) => string.isInStock && (!sport || !string.sport || string.sport === sport))
+}
+
+// À qui un cordage a été posé : une ligne par client, du plus servi au moins servi. lastAt : sa pose la plus récente.
+export function stringCustomers(jobs: ActivityJob[]) {
+    const customers = new Map<number, { id: number; name: string; volume: number; lastAt: string }>()
+    for (const { isDone, customerId, customerName, createdAt } of jobs) {
+        if (!isDone) continue
+        const customer = customers.get(customerId) ?? { id: customerId, name: customerName, volume: 0, lastAt: createdAt }
+        customer.volume++
+        if (createdAt > customer.lastAt) customer.lastAt = createdAt
+        customers.set(customerId, customer)
+    }
+    return [...customers.values()].sort((a, b) => b.volume - a.volume || b.lastAt.localeCompare(a.lastAt))
+}
+
 function stringKey(source: string, referenceId: number | null | undefined, name: string | null | undefined) {
     return source === 'player' ? 'player' : referenceId != null ? `ref-${referenceId}` : `legacy-${name}`
 }
 
-export function activityStats(jobs: ActivityJob[], filter: JobFilter, now = new Date()) {
+export function activityStats(jobs: ActivityJob[], filter: JobFilter, now = new Date(), strings: ShopString[] = []) {
     const selected = filterJobs(jobs, filter, now)
-    const reels = new Map<string, { name: string; volume: number; revenue: number; cost: number; unknown: number }>()
-    let revenue = 0, costs = 0, unknown = 0, volume = 0, debtCents = 0, upcomingCents = 0, paidCount = 0, paidTotal = 0
+    // Les poses les plus anciennes ne gardent que le nom du cordage : elles rejoignent la référence du même nom.
+    const idByName = new Map([
+        ...jobs.flatMap((job) => [[job.stringName, job.stringReferenceId], [job.crossStringName, job.crossStringReferenceId]] as const).filter(([, id]) => id != null),
+        ...strings.map(({ id, name }) => [name, id] as const),
+    ])
+    // Un cordage renommé dans le stock prend son nouveau nom partout, même pour les poses d'avant.
+    const nameById = new Map(strings.map(({ id, name }) => [id, name]))
+    const nameFor = (id: number | null | undefined, name: string | null | undefined) => nameById.get(id ?? idByName.get(name) ?? 0) ?? name ?? null
+    const keyFor = (source: string, id: number | null | undefined, name: string | null | undefined) => stringKey(source, id ?? idByName.get(name), name)
+    const empty = (name: string) => ({ name, volume: 0, revenue: 0, cost: 0, unknown: 0, jobs: [] as ActivityJob[] })
+    const reels = new Map<string, ReturnType<typeof empty>>()
+    if (!filter.string || filter.string === 'shop') {
+        for (const { id, name } of stringsInStock(strings, filter)) reels.set(stringKey('shop', id, name), empty(name))
+    }
+    let revenue = 0, costs = 0, unknown = 0, volume = 0, debtCents = 0, unpaid = 0, paidCount = 0, paidTotal = 0
     for (const job of selected) {
         const knownCost = job.materialCost ?? (job.stringSource === 'player' && job.crossStringSource !== 'shop' ? 0 : job.cost > 0 ? job.cost : null)
         const key = job.crossStringSource
-            ? `hybrid-${stringKey(job.stringSource, job.stringReferenceId, job.stringName)}-${stringKey(job.crossStringSource, job.crossStringReferenceId, job.crossStringName)}`
-            : stringKey(job.stringSource, job.stringReferenceId, job.stringName)
-        const name = job.crossStringSource ? jobStringLabel(job) : job.stringSource === 'player' ? 'Bobine du joueur' : job.stringName ?? 'Cordage inconnu'
-        const reel = reels.get(key) ?? { name, volume: 0, revenue: 0, cost: 0, unknown: 0 }
+            ? `hybrid-${keyFor(job.stringSource, job.stringReferenceId, job.stringName)}-${keyFor(job.crossStringSource, job.crossStringReferenceId, job.crossStringName)}`
+            : keyFor(job.stringSource, job.stringReferenceId, job.stringName)
+        const stringName = nameFor(job.stringReferenceId, job.stringName)
+        const name = job.crossStringSource
+            ? jobStringLabel({ ...job, stringName, crossStringName: nameFor(job.crossStringReferenceId, job.crossStringName) })
+            : job.stringSource === 'player' ? 'Bobine du joueur' : stringName ?? 'Cordage inconnu'
+        const reel = reels.get(key) ?? empty(name)
+        reel.jobs.push(job)
         const settled = settledEuros(job)
-        const { debt, upcoming } = duesOf(job)
         revenue += settled
         reel.revenue += settled
-        debtCents += debt
-        upcomingCents += upcoming
+        debtCents += job.dueCents
+        if (job.dueCents > 0) unpaid++
         if (job.isPaid) { paidCount++; paidTotal += job.price }
         if (job.isDone) { volume++; reel.volume++ }
         // La matière est consommée à la pose ; une pose payée d'avance compte aussi son coût.
@@ -183,13 +222,15 @@ export function activityStats(jobs: ActivityJob[], filter: JobFilter, now = new 
         revenue, costs, unknown, volume,
         margin: revenue - costs,
         debt: debtCents / 100,
-        upcoming: upcomingCents / 100,
+        // Le même total que sur le plan de travail et la page Clients, quels que soient les filtres.
+        totalDebt: jobs.reduce((sum, job) => sum + job.dueCents, 0) / 100,
+        unpaid,
         total: selected.length,
         average: paidCount ? paidTotal / paidCount : 0,
         customers: new Set(selected.map((job) => job.customerId)).size,
         states: countStates(filterJobs(jobs, { ...filter, state: null }, now)),
         timeline: timeline(selected, filter.period, now),
-        reels: [...reels.values()].sort((a, b) => b.volume - a.volume),
+        reels: [...reels.values()].map(({ jobs, ...reel }) => ({ ...reel, customers: stringCustomers(jobs) })).sort((a, b) => b.volume - a.volume || b.revenue - a.revenue || a.name.localeCompare(b.name, 'fr')),
         sports: sportBreakdown(selected),
         week: weekRhythm(selected),
     }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import Link from 'next/link'
 import { Card, CardContent } from '@/components/card'
 import { Button } from '@/components/button'
 import { Input } from '@/components/input'
@@ -26,6 +27,7 @@ type StringReference = {
     type: string | null
     isInStock: boolean
     lowStockEmail: boolean
+    lowStockPoses: number | null
     sport: string | null
     purchases: ReelRow[]
 }
@@ -37,7 +39,7 @@ const stockColors = {
     inactive: 'border-line bg-surface-strong text-muted',
 }
 
-export function StockManager({ initialStrings, lengths }: { initialStrings: StringReference[]; lengths: LengthsBySport }) {
+export function StockManager({ initialStrings, lengths, lowStockPoses }: { initialStrings: StringReference[]; lengths: LengthsBySport; lowStockPoses: number }) {
     const [modal, setModal] = useState<'create' | 'edit' | 'restock' | null>(null)
     const [editingString, setEditingString] = useState<StringReference | null>(null)
     const [editingReel, setEditingReel] = useState<ReelRow | null>(null)
@@ -151,7 +153,7 @@ export function StockManager({ initialStrings, lengths }: { initialStrings: Stri
                     const poseCm = poseLength(lengths, str.sport)
                     const { remainingCm, poses, costPerPose } = summarizeReels(str.purchases, poseCm)
                     const currentReel = str.purchases.find((reel) => reel.remainingCm >= poseCm)
-                    const status = poses !== null ? stockLevel(poses) : 'inactive'
+                    const status = poses !== null ? stockLevel(poses, str.lowStockPoses ?? lowStockPoses) : 'inactive'
                     const remainingLabel = remainingCm === null
                         ? 'Quantité non suivie'
                         : `${formatMetres(remainingCm)} · ${poses} pose${poses > 1 ? 's' : ''}`
@@ -342,8 +344,9 @@ export function StockManager({ initialStrings, lengths }: { initialStrings: Stri
 
                                 <label className="flex items-center gap-2 text-sm">
                                     <input type="checkbox" name="lowStockEmail" defaultChecked={editingString?.lowStockEmail} className="h-4 w-4 accent-[var(--accent)]" />
-                                    M’avertir par e-mail sous 5 poses restantes
+                                    M’avertir par e-mail sous {editingString?.lowStockPoses ?? lowStockPoses} poses restantes
                                 </label>
+                                <p className="text-xs text-muted">Ce seuil se règle dans <Link href="/settings#alertes-stock" className="font-semibold underline underline-offset-4">Paramètres</Link>.</p>
                                 <div className="pt-4 flex justify-end gap-2">
                                     <Button type="button" variant="outline" onClick={() => setModal(null)}>Annuler</Button>
                                     <Button type="submit" disabled={submitting}>{submitting ? 'Enregistrement…' : 'Enregistrer'}</Button>

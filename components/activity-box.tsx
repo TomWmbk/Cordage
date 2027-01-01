@@ -1,13 +1,13 @@
 'use client'
 
 import { ChevronDown } from 'lucide-react'
-import { JOB_STATES, JOB_STATE_LABELS, ROLLING_PERIODS, activityStats, type JobFilter, type JobState } from '@/lib/activity-stats'
+import { JOB_STATES, JOB_STATE_LABELS, ROLLING_PERIODS, activityStats, type JobFilter, type JobState, type Period } from '@/lib/activity-stats'
 import { SPORTS, formatEuros } from '@/lib/domain'
 import { cn } from '@/lib/utils'
 
 const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acid'
 // Même repère que la navigation : du texte, souligné quand il est choisi.
-const tab = (selected: boolean) => cn(
+export const tab = (selected: boolean) => cn(
     'min-h-11 whitespace-nowrap text-sm font-semibold transition-[color,box-shadow]', focusRing,
     selected ? 'text-ink shadow-[inset_0_-2px_0_var(--accent)] dark:text-white' : 'text-muted hover:text-ink dark:hover:text-white',
 )
@@ -30,6 +30,25 @@ function Figure({ label, value, detail, alert }: { label: string; value: string;
     )
 }
 
+export function PeriodTabs({ period: selected, onChange, years }: { period: Period; onChange: (period: Period) => void; years: number[] }) {
+    const byYear = typeof selected === 'number'
+    return (
+        <div role="group" aria-label="Période" className="flex gap-5">
+            {[...ROLLING_PERIODS.map(([key, label]) => [key, label] as const), ['all', 'Tout'] as const].map(([period, label]) => (
+                <button key={period} type="button" aria-pressed={selected === period} onClick={() => onChange(period)} className={tab(selected === period)}>{label}</button>
+            ))}
+            <span className={cn('relative flex items-center', tab(byYear))}>
+                <select aria-label="Année" value={byYear ? selected : ''} onChange={(event) => onChange(event.target.value ? Number(event.target.value) : 'all')}
+                    className={cn('h-full cursor-pointer appearance-none bg-transparent pr-5', focusRing)}>
+                    <option value="">Année</option>
+                    {years.map((year) => <option key={year} value={year}>{year}</option>)}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-0 h-4 w-4" aria-hidden="true" />
+            </span>
+        </div>
+    )
+}
+
 // Le même encadré sur le dashboard et dans les stats : mêmes filtres, mêmes règles, mêmes chiffres.
 export function ActivityBox({ stats, filter, onChange, years }: {
     stats: ReturnType<typeof activityStats>
@@ -37,26 +56,14 @@ export function ActivityBox({ stats, filter, onChange, years }: {
     onChange: (filter: JobFilter) => void
     years: number[]
 }) {
-    const byYear = typeof filter.period === 'number'
     const state = filter.state ?? null
-    const unpaid = stats.states['returned-unpaid']
+    const returned = stats.states['returned-unpaid']
+    const unpaidDetail = stats.unpaid ? `${stats.unpaid} non payée${stats.unpaid > 1 ? 's' : ''}${returned ? `, dont ${returned} rendue${returned > 1 ? 's' : ''}` : ''}` : 'Tout est réglé'
 
     return (
         <section aria-label="Activité">
             <div className="mb-3 flex flex-col sm:flex-row sm:gap-10">
-                <div role="group" aria-label="Période" className="flex gap-5">
-                    {[...ROLLING_PERIODS.map(([key, label]) => [key, label] as const), ['all', 'Tout'] as const].map(([period, label]) => (
-                        <button key={period} type="button" aria-pressed={filter.period === period} onClick={() => onChange({ ...filter, period })} className={tab(filter.period === period)}>{label}</button>
-                    ))}
-                    <span className={cn('relative flex items-center', tab(byYear))}>
-                        <select aria-label="Année" value={byYear ? filter.period : ''} onChange={(event) => onChange({ ...filter, period: event.target.value ? Number(event.target.value) : 'all' })}
-                            className={cn('h-full cursor-pointer appearance-none bg-transparent pr-5', focusRing)}>
-                            <option value="">Année</option>
-                            {years.map((year) => <option key={year} value={year}>{year}</option>)}
-                        </select>
-                        <ChevronDown className="pointer-events-none absolute right-0 h-4 w-4" aria-hidden="true" />
-                    </span>
-                </div>
+                <PeriodTabs period={filter.period} onChange={(period) => onChange({ ...filter, period })} years={years} />
                 <div role="group" aria-label="Sport" className="flex gap-5">
                     {[[null, 'Tous les sports'] as const, ...SPORTS.map((sport) => [sport, sport] as const)].map(([sport, label]) => (
                         <button key={label} type="button" aria-pressed={(filter.sport ?? null) === sport} onClick={() => onChange({ ...filter, sport })} className={tab((filter.sport ?? null) === sport)}>{label}</button>
@@ -73,9 +80,9 @@ export function ActivityBox({ stats, filter, onChange, years }: {
                             Encaissé moins {formatEuros(stats.costs)} de cordage{stats.unknown > 0 && ` · ${stats.unknown} coût${stats.unknown > 1 ? 's' : ''} inconnu${stats.unknown > 1 ? 's' : ''}`}
                         </dd>
                     </div>
-                    <Figure label="Encaissé" value={formatEuros(stats.revenue)} detail={stats.upcoming > 0 ? `${formatEuros(stats.upcoming)} à venir` : 'Rien à venir'} />
+                    <Figure label="Encaissé" value={formatEuros(stats.revenue)} detail={`sur ${formatEuros(stats.revenue + stats.debt)}`} />
                     <Figure label="Raquettes faites" value={String(stats.volume)} detail={`sur ${stats.total}`} />
-                    <Figure label="Solde à encaisser" value={formatEuros(stats.debt ? -stats.debt : 0)} detail={unpaid ? `${unpaid} rendue${unpaid > 1 ? 's' : ''} non payée${unpaid > 1 ? 's' : ''}` : 'Tout est réglé'} alert={stats.debt > 0} />
+                    <Figure label="À encaisser" value={formatEuros(stats.debt ? -stats.debt : 0)} detail={stats.debt === stats.totalDebt ? unpaidDetail : `Avec ces filtres · ${formatEuros(-stats.totalDebt)} en tout`} alert={stats.debt > 0} />
                 </dl>
 
                 <div role="group" aria-label="État des raquettes" className="px-5 pb-5 pt-2 sm:px-7">

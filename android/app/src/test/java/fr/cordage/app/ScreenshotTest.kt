@@ -5,9 +5,12 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.resources.NightMode
@@ -21,6 +24,7 @@ import fr.cordage.app.data.SportLengths
 import fr.cordage.app.data.Overview
 import fr.cordage.app.data.Invite
 import fr.cordage.app.data.LinkRequest
+import fr.cordage.app.data.LowStock
 import fr.cordage.app.data.Reel
 import fr.cordage.app.data.ReelPurchase
 import fr.cordage.app.data.Requests
@@ -28,20 +32,29 @@ import fr.cordage.app.data.SportStat
 import fr.cordage.app.data.StringingRequest
 import fr.cordage.app.data.ReelStat
 import fr.cordage.app.data.Stats
+import fr.cordage.app.data.StockReel
+import fr.cordage.app.data.StringCustomer
 import fr.cordage.app.data.StringOption
+import fr.cordage.app.data.Usage
+import fr.cordage.app.data.UsagePoint
+import fr.cordage.app.data.UsageRow
 import fr.cordage.app.data.UserInfo
 import fr.cordage.app.ui.AppViewModel
 import fr.cordage.app.ui.ClientDetailScreen
 import fr.cordage.app.ui.ClientsScreen
 import fr.cordage.app.ui.CordageTheme
 import fr.cordage.app.ui.JobScreen
-import fr.cordage.app.ui.TodoPanel
 import fr.cordage.app.ui.LocalPalette
 import fr.cordage.app.ui.LoginScreen
 import fr.cordage.app.ui.NewJobForm
 import fr.cordage.app.ui.PlanScreen
+import fr.cordage.app.ui.PostedStrings
 import fr.cordage.app.ui.SettingsScreen
+import fr.cordage.app.ui.ReelUsage
 import fr.cordage.app.ui.StatsScreen
+import fr.cordage.app.ui.StringPlayers
+import fr.cordage.app.ui.StrungString
+import fr.cordage.app.ui.StockAlertSettings
 import fr.cordage.app.ui.StockScreen
 import fr.cordage.app.ui.RequestsScreen
 import fr.cordage.app.ui.ReelSheet
@@ -81,7 +94,7 @@ class ScreenshotTest {
         Customer(4, "Hugo", "Leroy", null, "Squash", "13", 0, 1, "2026-08-20T10:00:00.000Z", "Tecnifibre", null, 1, "shop"),
     )
     private val overview = Overview(
-        UserInfo("atelier", "atelier@exemple.fr", 12.0, "atelier#4821", "Bonjour {prénom},\n\nVotre raquette {raquette} est prête. Le règlement de {montant} pourra se faire à la remise.\n\n{atelier}", listOf("prénom", "raquette", "cordage", "tension", "montant", "atelier")), 2,
+        UserInfo("atelier", "atelier@exemple.fr", 12.0, "atelier#4821", "Bonjour {prénom},\n\nVotre raquette {raquette} est prête. Le règlement de {montant} pourra se faire à la remise.\n\n{atelier}", listOf("prénom", "raquette", "cordage", "tension", "montant", "atelier")), 2, listOf(LowStock(2, "Yonex BG80", 2, 5)),
         mapOf("Tennis" to SportLengths(1200, 650, 550), "Badminton" to SportLengths(1000, 500, 500), "Squash" to SportLengths(1000, 500, 500)),
         listOf("Babolat", "Head", "Wilson", "Yonex"), jobs, customers,
         listOf(StringOption(1, "Luxilon Alu Power 1.25", 10.0, 7, 8400), StringOption(2, "Yonex BG80", 6.0, 2, 2350), StringOption(3, "Babolat RPM Blast", 9.0, 14, 16800)),
@@ -103,13 +116,25 @@ class ScreenshotTest {
             it.overview = overview
             it.stock = stock
             it.stats = Stats(
-                years = listOf(2026, 2025), total = 210, revenue = 4280.0, costs = 1310.0, volume = 196, debt = 79.0, upcoming = 142.0,
+                years = listOf(2026, 2025), total = 210, revenue = 4280.0, costs = 1310.0, volume = 196, debt = 65.0, unpaid = 3,
                 margin = 2970.0, average = 21.8, customers = 74,
                 states = listOf(StateCount("todo", 4), StateCount("done", 206), StateCount("ready-unpaid", 5), StateCount("ready-paid", 2), StateCount("returned-unpaid", 3), StateCount("closed", 196)),
                 timeline = listOf(9, 12, 15, 18, 22, 25, 14, 8, 21, 19, 17, 16).mapIndexed { i, v -> TimePoint(listOf("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")[i] + " 26", v, v * 21.8) },
-                reels = listOf(ReelStat("Luxilon Alu Power", 58, 1276.0, 240.0, 0), ReelStat("RPM Blast", 41, 861.0, 160.0, 0), ReelStat("Yonex BG80", 36, 648.0, 58.0, 0)),
-                sports = listOf(SportStat("Tennis", 128, 3, 4, 119, 2, 61.0), SportStat("Badminton", 61, 1, 2, 57, 1, 18.0), SportStat("Squash", 21, 0, 1, 20, 0, 0.0)),
+                reels = listOf(ReelStat("Luxilon Alu Power", 58, 1276.0, 240.0, 0), ReelStat("RPM Blast", 41, 861.0, 160.0, 0), ReelStat("Yonex BG80", 36, 648.0, 58.0, 0),
+                    ReelStat("Tecnifibre X-One Biphase 1.24", 22, 484.0, 96.0, 0), ReelStat("Head Hawk Touch 1.25", 17, 340.0, 51.0, 0), ReelStat("Bobine du joueur", 12, 144.0, 0.0, 0), ReelStat("Yonex Exbolt 63", 7, 126.0, 14.0, 0), ReelStat("Ashaway SuperNick XL", 3, 60.0, 0.0, 3), ReelStat("Yonex BG65 rose", 0, 0.0, 0.0, 0)),
+                sports = listOf(SportStat("Tennis", 128, 3, 4, 119, 2, 47.0), SportStat("Badminton", 61, 1, 2, 57, 1, 18.0), SportStat("Squash", 21, 0, 1, 20, 0, 0.0)),
                 week = listOf(31, 28, 22, 18, 41, 52, 18),
+                usage = Usage(
+                    poses = 196, cm = 221000, reels = 11.05, estimatedCm = 38400,
+                    rows = listOf(UsageRow("Luxilon Alu Power 1.25", 84, 100800, 5.04), UsageRow("Yonex BG80", 61, 61000, 3.05), UsageRow("Babolat RPM Blast", 50, 59200, 2.96), UsageRow("Tecnifibre X-One Biphase 1.24", 0, 0, 0.0)),
+                    timeline = listOf(9, 12, 15, 18, 22, 25, 14, 8, 21, 19, 17, 16).mapIndexed { i, v -> UsagePoint(listOf("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")[i] + " 26", v, v * 1128, v * .0564) },
+                ),
+                allReels = listOf(
+                    StockReel(1, "Luxilon Alu Power 1.25", 9, "open", 14900, 20000, 8450, "2026-10-02T10:00:00.000Z"),
+                    StockReel(2, "Yonex BG80", 17, "open", 6000, 20000, 2350, "2026-06-10T10:00:00.000Z"),
+                    StockReel(3, "Babolat RPM Blast", 0, "new", 12000, 20000, 20000, "2026-12-12T10:00:00.000Z"),
+                    StockReel(4, "Luxilon Alu Power 1.25", 16, "finished", 14500, 20000, 800, "2026-05-02T10:00:00.000Z"),
+                ),
             )
             it.requests = Requests(
                 listOf(StringingRequest(1, 2, "Karim Benali", "Badminton", "Yonex Astrox 88", "11/10.5", "Yonex BG80", 18.0, "Je passe samedi matin", now)),
@@ -119,15 +144,16 @@ class ScreenshotTest {
             it.customer = CustomerDetail(
                 1, "Alice", "Martin", "0612345678", "alice@exemple.fr", "Tennis", "24", true, -2200,
                 listOf("24", "24.5", "24", "23.5", "24", "24").mapIndexed { i, t ->
-                    HistoryJob(10 - i, "Tennis", "2026-%02d-05T10:00:00.000Z".format(12 - i * 2), t, "Babolat Pure Aero", "Luxilon Alu Power", 22.0, true, i != 0, true)
+                    HistoryJob(if (i == 0) 1 else 10 - i, "Tennis", "2026-%02d-05T10:00:00.000Z".format(12 - i * 2), t, "Babolat Pure Aero", "Luxilon Alu Power", 22.0, i != 0, i != 0, i != 0)
                 },
             )
         }
     }
 
-    private fun shot(name: String, night: Boolean = false, content: @Composable (AppViewModel) -> Unit) {
+    // height : écran plus haut que le téléphone, pour voir une page défilante en entier.
+    private fun shot(name: String, night: Boolean = false, height: Int = DeviceConfig.PIXEL_6.screenHeight, content: @Composable (AppViewModel) -> Unit) {
         val model = vm()
-        paparazzi.unsafeUpdateConfig(DeviceConfig.PIXEL_6.copy(nightMode = if (night) NightMode.NIGHT else NightMode.NOTNIGHT))
+        paparazzi.unsafeUpdateConfig(DeviceConfig.PIXEL_6.copy(screenHeight = height, nightMode = if (night) NightMode.NIGHT else NightMode.NOTNIGHT))
         paparazzi.snapshot(name) {
             CordageTheme(if (night) "dark" else "light") {
                 Box(Modifier.fillMaxSize().background(LocalPalette.current.bg)) { content(model) }
@@ -135,11 +161,10 @@ class ScreenshotTest {
         }
     }
 
-    @Test fun plan() = shot("plan") { PlanScreen(it, {}, {}, {}) }
-    @Test fun planNuit() = shot("plan-nuit", night = true) { PlanScreen(it, {}, {}, {}) }
-    @Test fun planSelection() = shot("plan-selection") { TodoPanel(overview, jobs.filter { !it.isDone }, emptySet(), {}, setOf(1, 4)) {} }
-    @Test fun pose() = shot("detail-pose") { JobScreen(overview, jobs[1], false, {}, { _, _ -> }, {}, {}, {}, {}, { _, _, _ -> }, {}) }
-    @Test fun poseHybride() = shot("detail-pose-hybride", night = true) { JobScreen(overview, jobs[2], false, {}, { _, _ -> }, {}, {}, {}, {}, { _, _, _ -> }, {}) }
+    @Test fun plan() = shot("plan") { PlanScreen(it, {}, {}, {}, {}) }
+    @Test fun planNuit() = shot("plan-nuit", night = true, height = 3400) { PlanScreen(it, {}, {}, {}, {}) }
+    @Test fun pose() = shot("detail-pose") { JobScreen(overview, jobs[1], {}, {}, {}, {}, {}, { _, _, _ -> }, {}) }
+    @Test fun poseHybride() = shot("detail-pose-hybride", night = true) { JobScreen(overview, jobs[2], {}, {}, {}, {}, {}, { _, _, _ -> }, {}) }
     @Test fun nouvellePose() = shot("nouvelle-pose") { NewJobForm(overview, null) { _, _ -> } }
     @Test fun nouvellePoseClient() = shot("nouvelle-pose-client", night = true) { NewJobForm(overview, customers[1]) { _, _ -> } }
     @Test fun nouvellePoseHybride() = shot("nouvelle-pose-hybride") { NewJobForm(overview, customers[2]) { _, _ -> } }
@@ -151,7 +176,15 @@ class ScreenshotTest {
     @Test fun clients() = shot("clients") { ClientsScreen(it) {} }
     @Test fun fiche() = shot("fiche-client") { ClientDetailScreen(it, customers[0], {}, {}, {}, {}) }
     @Test fun stock() = shot("stock") { StockScreen(it) }
+    @Test fun statsBobines() = shot("stats-bobines", height = 3900) { m -> Column(Modifier.padding(20.dp)) { ReelUsage(m.stats!!, {}) {} } }
+    @Test fun statsCordages() = shot("stats-cordages", height = 2200) { m -> Column(Modifier.padding(20.dp)) { PostedStrings(m.stats!!) {} } }
+    @Test fun statsJoueurs() = shot("stats-joueurs", night = true) { _ ->
+        StringPlayers(StrungString("Yonex BG65 noir", "avec ces filtres", listOf(
+            StringCustomer(1, "Karim Benali", 9, "2026-12-20T10:00:00.000Z"), StringCustomer(2, "Anne-Marie Le Gall de Kerangal", 4, "2026-11-02T10:00:00.000Z"), StringCustomer(3, "Zoé Petit", 1, "2026-03-14T10:00:00.000Z"),
+        ))) {}
+    }
     @Test fun stats() = shot("stats", night = true) { StatsScreen(it) {} }
+    @Test fun alertesStock() = shot("alertes-stock") { Column(Modifier.padding(20.dp)) { StockAlertSettings(it) } }
     @Test fun reglages() = shot("reglages") { SettingsScreen(it, {}) {} }
     @Test fun login() = shot("connexion") { LoginScreen(it) }
 }

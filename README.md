@@ -9,11 +9,13 @@ Application responsive de gestion d’activité pour cordeurs de raquettes.
 - carnet clients : coordonnées, historique, tension habituelle et reste dû ;
 - stock de bobines au mètre : chaque raquette faite retire la longueur réglée pour son sport (Paramètres → Longueurs de cordage), montants et travers séparés pour un hybride ;
 - même encadré d’activité sur le dashboard, les stats et l’app Android : période, sport, état des raquettes, bénéfice et solde à encaisser ;
+- bobines consommées par période (en bobines, en mètres, par cordage ou par mois) et état de chaque bobine achetée, dans les stats ;
+- alertes de stock : seuil général et seuil par cordage (Paramètres → Alertes de stock), affichées sur le plan de travail et envoyées par e-mail si on le souhaite ;
 - export CSV ;
 - espace client : suivi des raquettes et demandes de cordage ;
 - interface claire/sombre adaptée au mobile.
 
-Une raquette rendue sans être payée est décomptée tout de suite du solde du client. Avant la remise, son prix est « à venir » et ne compte pas dans le solde.
+Une pose est décomptée du solde du client et comptée « à encaisser » dès son entrée au plan de travail, qu’elle soit faite, rendue ou non. Ses étapes suivent toujours l’ordre fait, rendu, payé. Un trop-perçu règle automatiquement ses autres raquettes : le total à encaisser est donc identique sur le dashboard, les stats et la page Clients.
 
 ## Installation locale
 

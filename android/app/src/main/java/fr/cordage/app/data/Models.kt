@@ -9,7 +9,7 @@ data class LoginData(val token: String, val cookieName: String, val username: St
 data class SportLengths(val fullCm: Int, val mainsCm: Int, val crossesCm: Int)
 
 @Serializable
-data class UserInfo(val username: String, val email: String? = null, val laborPrice: Double, val reference: String? = null, val readyTemplate: String = "", val readyFields: List<String> = emptyList())
+data class UserInfo(val username: String, val email: String? = null, val laborPrice: Double, val reference: String? = null, val readyTemplate: String = "", val readyFields: List<String> = emptyList(), val lowStockPoses: Int = 5)
 
 @Serializable
 data class Job(
@@ -69,16 +69,28 @@ data class Customer(
 @Serializable
 data class StringOption(val id: Int, val name: String, val price: Double, val remaining: Int? = null, val longestCm: Int? = null, val sport: String? = null)
 
+// Cordage passé sous son seuil d'alerte, en poses restantes.
+@Serializable
+data class LowStock(val id: Int, val name: String, val poses: Int, val threshold: Int)
+
 @Serializable
 data class Overview(
     val user: UserInfo,
     val pendingRequests: Int,
+    val lowStock: List<LowStock> = emptyList(),
     val lengths: Map<String, SportLengths> = emptyMap(),
     val brands: List<String> = emptyList(),
     val jobs: List<Job>,
     val customers: List<Customer>,
     val strings: List<StringOption>,
-)
+) {
+    private val dues by lazy { jobs.groupingBy { it.customerId }.fold(0) { sum, job -> sum + job.dueCents } }
+
+    // « À encaisser » se lit toujours sur le plan de travail : la liste des clients, leur fiche et les stats
+    // ne peuvent pas donner un autre montant, même avec une version plus ancienne du site.
+    val dueCents get() = dues.values.sum()
+    fun balanceOf(customer: Customer): Int = dues[customer.id]?.takeIf { it > 0 }?.let { -it } ?: maxOf(0, customer.balanceCents)
+}
 
 @Serializable
 data class HistoryJob(
@@ -124,6 +136,9 @@ data class Reel(
     val type: String? = null,
     val price: Double,
     val lowStockEmail: Boolean = false,
+    // Seuil propre à ce cordage (vide : seuil général), puis celui qui s'applique.
+    val lowStockPoses: Int? = null,
+    val alertPoses: Int = 5,
     val isInStock: Boolean,
     // Poses restantes à la longueur du sport ; les longueurs font foi.
     val remaining: Int? = null,
@@ -133,16 +148,22 @@ data class Reel(
     val costPerJob: Double? = null,
     val jobsPerWeek: Double,
     val reels: List<ReelPurchase> = emptyList(),
-)
+) {
+    val low get() = remaining != null && (remaining == 0 || remaining < alertPoses)
+}
 
 @Serializable
 data class TimePoint(val label: String, val volume: Int, val revenue: Double)
 
+// Joueur pour qui un cordage a été posé.
 @Serializable
-data class ReelStat(val name: String, val volume: Int, val revenue: Double, val cost: Double, val unknown: Int)
+data class StringCustomer(val id: Int, val name: String, val volume: Int, val lastAt: String)
 
 @Serializable
-data class SportStat(val sport: String, val total: Int, val todo: Int, val ready: Int, val returned: Int, val returnedUnpaid: Int, val due: Double)
+data class ReelStat(val name: String, val volume: Int, val revenue: Double, val cost: Double, val unknown: Int, val customers: List<StringCustomer> = emptyList())
+
+@Serializable
+data class SportStat(val sport: String, val total: Int, val todo: Int, val ready: Int, val returned: Int, val unpaid: Int = 0, val due: Double)
 
 @Serializable
 data class StateCount(val state: String, val count: Int)
@@ -161,6 +182,38 @@ data class StatJob(
 )
 
 @Serializable
+data class UsageRow(val name: String, val poses: Int, val cm: Int, val reels: Double, val customers: List<StringCustomer> = emptyList())
+
+@Serializable
+data class UsagePoint(val label: String, val poses: Int, val cm: Int, val reels: Double)
+
+// Cordage de l'atelier consommé sur la période ; estimatedCm : poses sans longueur enregistrée.
+@Serializable
+data class Usage(
+    val poses: Int = 0,
+    val cm: Int = 0,
+    val reels: Double = 0.0,
+    val estimatedCm: Int = 0,
+    val unit: String = "month",
+    val rows: List<UsageRow> = emptyList(),
+    val timeline: List<UsagePoint> = emptyList(),
+)
+
+// status : "open" (entamée), "new" ou "finished".
+@Serializable
+data class StockReel(
+    val id: Int,
+    val name: String,
+    val poses: Int,
+    val status: String,
+    val purchaseCents: Int,
+    val lengthCm: Int,
+    val remainingCm: Int,
+    val createdAt: String,
+    val customers: List<StringCustomer> = emptyList(),
+)
+
+@Serializable
 data class Stats(
     val years: List<Int> = emptyList(),
     val total: Int = 0,
@@ -168,7 +221,9 @@ data class Stats(
     val costs: Double,
     val volume: Int,
     val debt: Double,
-    val upcoming: Double,
+    // Les anciennes versions du site comptent à part les raquettes pas encore rendues.
+    val upcoming: Double = 0.0,
+    val unpaid: Int = 0,
     val margin: Double,
     val average: Double,
     val customers: Int,
@@ -178,7 +233,12 @@ data class Stats(
     val reels: List<ReelStat>,
     val sports: List<SportStat> = emptyList(),
     val week: List<Int> = emptyList(),
-)
+    // Absent des anciennes versions du site.
+    val usage: Usage? = null,
+    val allReels: List<StockReel> = emptyList(),
+) {
+    val due get() = debt + upcoming
+}
 
 data class StatsFilter(val period: String = "all", val sport: String? = null, val string: String? = null, val state: String? = null)
 
@@ -225,6 +285,7 @@ data class NewJob(
     val crossPlayerStringName: String? = null,
     val discount: Double? = null,
     val received: String? = null,
+    // Lu par les anciennes versions du site ; les nouvelles déduisent le crédit toutes seules.
     val applyCredit: Boolean = false,
 )
 

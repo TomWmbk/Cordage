@@ -1,5 +1,8 @@
 package fr.cordage.app.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,13 +16,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Euro
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,11 +41,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -45,6 +60,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import fr.cordage.app.data.HistoryJob
+import fr.cordage.app.data.Job
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -56,6 +73,71 @@ fun signedCents(cents: Int): String = (if (cents > 0) "+" else "") + euroCents(c
 fun metres(cm: Int): String = "${metresValue(cm)} m"
 fun metresValue(cm: Int): String = java.math.BigDecimal(cm).movePointLeft(2).stripTrailingZeros().toPlainString().replace('.', ',')
 fun fmtMoney(cents: Int): String = if (cents % 100 == 0) "${cents / 100}" else "%d,%02d".format(cents / 100, cents % 100)
+
+// Les trois étapes d'une raquette, dans l'ordre de l'atelier. Le site suit le même ordre et les mêmes couleurs.
+enum class Step(val field: String, val label: String, val icon: ImageVector) {
+    Fait("isDone", "Fait", Icons.Outlined.Build),
+    Rendu("isReturned", "Rendu", Icons.Outlined.CheckCircle),
+    Paye("isPaid", "Payé", Icons.Outlined.Euro),
+}
+
+fun Step.color(p: Palette) = when (this) { Step.Fait -> p.fait; Step.Rendu -> p.rendu; Step.Paye -> p.paye }
+
+data class Progress(val done: Boolean, val returned: Boolean, val paid: Boolean) {
+    fun has(step: Step) = when (step) { Step.Fait -> done; Step.Rendu -> returned; Step.Paye -> paid }
+    // Une raquette se rend une fois faite, et reste faite tant qu'elle est rendue. Le paiement est libre.
+    fun allows(step: Step) = when (step) { Step.Fait -> !returned; Step.Rendu -> done; Step.Paye -> true }
+    val label get() = when {
+        !done -> if (paid) "À corder, déjà payée" else "À corder"
+        !returned -> if (paid) "Prête, payée" else "Prête, non payée"
+        else -> if (paid) "Terminée" else "Rendue, non payée"
+    }
+}
+val Job.progress get() = Progress(isDone, isReturned, isPaid)
+val HistoryJob.progress get() = Progress(isDone, isReturned, isPaid)
+
+// Pastille à trois segments, dans le sens des aiguilles d'une montre : fait, rendu, payé.
+// Purement visuelle : l'état est toujours écrit à côté.
+@Composable
+fun Pastille(progress: Progress, size: Dp = 38.dp, onPanel: Boolean = false) {
+    val p = LocalPalette.current
+    // Un panneau est sombre dans les deux thèmes.
+    val colors = Step.entries.map { step ->
+        animateColorAsState(if (progress.has(step)) step.color(if (onPanel) DarkPalette else p) else if (onPanel) p.panelLine else p.line, tween(300), label = "segment").value
+    }
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(size)) {
+            val stroke = this.size.minDimension * .13f
+            val inset = stroke / 2 + 1f
+            val arc = Size(this.size.width - inset * 2, this.size.height - inset * 2)
+            colors.forEachIndexed { i, color -> drawArc(color, -90f + i * 120f + 16f, 88f, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round)) }
+        }
+        if (Step.entries.all(progress::has)) Icon(Icons.Outlined.Check, null, tint = if (onPanel) p.onPanel else p.ink, modifier = Modifier.size(size * .45f))
+    }
+}
+
+// Les trois boutons d'une raquette, toujours visibles : on touche pour cocher, on retouche pour décocher.
+@Composable
+fun StepButtons(progress: Progress, large: Boolean = false, onToggle: (Step) -> Unit) {
+    val p = LocalPalette.current
+    Row(if (large) Modifier.fillMaxWidth() else Modifier, horizontalArrangement = if (large) Arrangement.SpaceEvenly else Arrangement.spacedBy(4.dp)) {
+        Step.entries.forEach { step ->
+            val on = progress.has(step)
+            val allowed = progress.allows(step)
+            val color = step.color(p)
+            val fill = animateColorAsState(if (on) color else Color.Transparent, tween(250), label = "fond").value
+            Column(
+                Modifier.widthIn(min = 48.dp).clip(PanelShape).toggleable(on, enabled = allowed, role = Role.Switch) { onToggle(step) }.alpha(if (allowed) 1f else if (on) .55f else .35f).padding(vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Box(Modifier.size(if (large) 64.dp else 44.dp).clip(CircleShape).background(fill).border(1.5.dp, if (on) color else p.muted.copy(alpha = .5f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(step.icon, null, tint = if (on) p.on else p.ink, modifier = Modifier.size(if (large) 28.dp else 20.dp))
+                }
+                Text(step.label, style = if (large) Type.body.copy(fontWeight = FontWeight.Bold) else Type.label, color = if (on) p.ink else p.muted)
+            }
+        }
+    }
+}
 
 val ButtonShape = RoundedCornerShape(4.dp)
 val PanelShape = RoundedCornerShape(6.dp)
@@ -195,9 +277,9 @@ fun Confirm(title: String, text: String, action: String, onConfirm: () -> Unit, 
 
 // Onglets en texte, soulignés quand ils sont choisis : le même repère que sur le site.
 @Composable
-fun Tabs(options: List<Pair<String?, String>>, selected: String?, onSelect: (String?) -> Unit) {
+fun Tabs(options: List<Pair<String?, String>>, selected: String?, modifier: Modifier = Modifier, onSelect: (String?) -> Unit) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         options.forEach { (key, label) ->
             val on = key == selected
             Box(

@@ -319,6 +319,10 @@ export function calculateJobPrice({
     return Math.max(0, Math.round((standardPrice - discount) * 100) / 100)
 }
 
+export function stringDisplayName({ brand, model, gauge }: { brand: string; model: string; gauge: string | null }): string {
+    return [brand, model, gauge].filter(Boolean).join(' ')
+}
+
 export function jobStringLabel(job: { stringName: string | null; stringSource: string; crossStringName?: string | null; crossStringSource?: string | null }): string {
     const mains = job.stringSource === 'player' ? job.stringName ?? 'Bobine du joueur' : job.stringName ?? 'Cordage atelier'
     if (!job.crossStringSource) return mains

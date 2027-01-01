@@ -90,7 +90,6 @@ export function NewJobForm({
     const [discountAmount, setDiscountAmount] = useState(editingJob?.discount ? editingJob.discount.toString() : '')
 
     const [balanceCents, setBalanceCents] = useState(0)
-    const [applyCredit, setApplyCredit] = useState(false)
     const [received, setReceived] = useState('')
 
     const cardRef = useRef<HTMLDivElement>(null)
@@ -117,9 +116,10 @@ export function NewJobForm({
     const quote = sameString ? editingJob.price + editingJob.discount : standardPrice
     const finalPrice = editingJob?.priceLocked ? editingJob.price : Math.max(0, toCents(quote - appliedDiscount) / 100)
     const hasQuote = (stringSource === 'player' || selectedString !== undefined) && (!hybrid || crossChoice === 'player' || crossString !== undefined)
-    const canApplyCredit = !editingJob && hasQuote && balanceCents > 0 && finalPrice > 0
-    const creditUsed = applyCredit && canApplyCredit ? Math.min(balanceCents, toCents(finalPrice)) : 0
-    const stillDue = toCents(finalPrice) - creditUsed - (parseCents(received) ?? 0)
+    const receivedCents = parseCents(received) ?? 0
+    // Le crédit du client est déduit tout seul, une fois le montant reçu compté.
+    const creditUsed = editingJob ? 0 : Math.min(Math.max(0, balanceCents), Math.max(0, toCents(finalPrice) - receivedCents))
+    const stillDue = toCents(finalPrice) - creditUsed - receivedCents
     const isDirty = Boolean(firstName || lastName || sport || racketBrand || racketModel || tension || selectedStringId || stringSource !== 'shop' || hybrid || showDiscount)
 
     useEffect(() => {
@@ -159,7 +159,6 @@ export function NewJobForm({
         setLastName(customer.lastName ?? '')
         setCustomerId(customer.id.toString())
         setBalanceCents(customer.balanceCents)
-        setApplyCredit(false)
         setSport(customer.sport)
         setTension(customer.defaultTension || '')
         setShowSuggestions(false)
@@ -186,7 +185,6 @@ export function NewJobForm({
         setShowDiscount(false)
         setDiscountAmount('')
         setBalanceCents(0)
-        setApplyCredit(false)
         setReceived('')
         setError('')
     }
@@ -300,7 +298,6 @@ export function NewJobForm({
                                     setFirstName(e.target.value)
                                     setCustomerId('')
                                     setBalanceCents(0)
-                                    setApplyCredit(false)
                                     setShowSuggestions(true)
                                 }}
                                 autoComplete="off"
@@ -341,7 +338,6 @@ export function NewJobForm({
                                 setLastName(e.target.value)
                                 setCustomerId('')
                                 setBalanceCents(0)
-                                setApplyCredit(false)
                             }}
                             autoComplete="off"
                             placeholder="Facultatif"
@@ -568,19 +564,14 @@ export function NewJobForm({
                     {!editingJob && (
                         <div className="space-y-2 border-t border-line pt-3 md:col-span-12">
                             {customerId && <p className="text-sm font-semibold" role="status">{balanceLabel(balanceCents)}</p>}
-                            {canApplyCredit && (
-                                <label className="flex items-center gap-2 text-sm font-semibold">
-                                    <input type="checkbox" name="applyCredit" checked={applyCredit} onChange={(event) => setApplyCredit(event.target.checked)} />
-                                    Appliquer le crédit ({formatEuros(Math.min(balanceCents, toCents(finalPrice)) / 100)})
-                                </label>
-                            )}
                             <label className="block max-w-56 space-y-1 text-sm">
                                 <span>Montant reçu (€)</span>
                                 <Input name="received" inputMode="decimal" placeholder="Facultatif" value={received} onChange={(event) => setReceived(event.target.value)} />
                             </label>
                             {hasQuote && (
                                 <p className="text-sm text-muted" aria-live="polite">
-                                    {stillDue < 0 ? `Trop-perçu ajouté au solde : ${formatEuros(-stillDue / 100)}` : `Reste à régler : ${formatEuros(stillDue / 100)}`}
+                                    {creditUsed > 0 && `Crédit déduit : ${formatEuros(creditUsed / 100)} · `}
+                                    {stillDue < 0 ? `Trop-perçu ajouté à son compte : ${formatEuros(-stillDue / 100)}` : `Reste à régler : ${formatEuros(stillDue / 100)}`}
                                 </p>
                             )}
                         </div>
